@@ -7,8 +7,8 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { InputManager } from "./input.js?v=20261120-level7-ocean-sky-swim1";
 import { Level1Reflection } from "./level1-wet.js?v=20261120-level7-ocean-sky-swim1";
 import { AudioDirector } from "./audio.js?v=20261125-level0-fluorescent-acoustics1";
-import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs1";
-import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs1";
+import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs2";
+import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs2";
 import { EntityModelLibrary } from "./entity-models.js?v=20261024-bacteria-roof3";
 
 function oceanSurfaceHeight(x,z,time){
@@ -470,7 +470,11 @@ class Chunk{
       }else if(level.id==="9"){
         this.walls.fill(0);
         const centerX=this.originX+this.world.size/2,centerZ=this.originZ+this.world.size/2;
-        const lots=[[27,-81,Math.PI/2],[-27,-81,-Math.PI/2],[27,81,Math.PI/2],[-27,81,-Math.PI/2],[-81,27,0],[81,27,0],[-81,-27,Math.PI],[81,-27,Math.PI]];
+        const lotPositions=[-117,-81,-45,45,81,117],lots=[];
+        for(const along of lotPositions){
+          lots.push([27,along,Math.PI/2],[-27,along,-Math.PI/2]);
+          lots.push([along,27,0],[along,-27,Math.PI]);
+        }
         for(const [offsetX,offsetZ,yaw] of lots){
           const x=Math.round((centerX+offsetX-this.originX)/level.cellSize-.5);
           const z=Math.round((centerZ+offsetZ-this.originZ)/level.cellSize-.5);
@@ -1944,8 +1948,9 @@ class Chunk{
         box(g,new THREE.BoxGeometry(size,.035,7.5),lib.lawn,centerX,.008,centerZ+side*19.5);
         box(g,new THREE.BoxGeometry(7.5,.035,size),lib.lawn,centerX+side*19.5,.008,centerZ);
       }
-      for(let i=0;i<18;i++){
-        const horizontal=i%2===0,t=.08+rng.next()*.84;
+      const puddleCount=28;
+      for(let i=0;i<puddleCount;i++){
+        const horizontal=i%2===0,t=.06+rng.next()*.88;
         const x=horizontal?this.originX+size*t:centerX+(rng.next()-.5)*5.4;
         const z=horizontal?centerZ+(rng.next()-.5)*5.4:this.originZ+size*t;
         const puddle=new THREE.Mesh(tileGeometryUV(new THREE.CircleGeometry(.5+rng.next()*1.15,18),lib.wetAsphalt),lib.wetAsphalt);
@@ -1953,8 +1958,8 @@ class Chunk{
         puddle.scale.set(1.2+rng.next()*1.1,1,.7+rng.next()*.6);
         puddle.position.set(x,.04+rng.next()*.003,z);puddle.renderOrder=1;g.add(puddle);
       }
-      const leafGeometry=new THREE.PlaneGeometry(.16,.085),leaves=new THREE.InstancedMesh(leafGeometry,lib.leaf,220),leafDummy=new THREE.Object3D();
-      for(let i=0;i<220;i++){
+      const leafGeometry=new THREE.PlaneGeometry(.16,.085),leafCount=520,leaves=new THREE.InstancedMesh(leafGeometry,lib.leaf,leafCount),leafDummy=new THREE.Object3D();
+      for(let i=0;i<leafCount;i++){
         const x=this.originX+rng.next()*size,z=this.originZ+rng.next()*size;
         leafDummy.position.set(x,.043,z);leafDummy.rotation.x=-Math.PI/2;leafDummy.rotation.z=rng.next()*Math.PI*2;
         leafDummy.scale.set(.65+rng.next()*1.2,.6+rng.next(),1);leafDummy.updateMatrix();leaves.setMatrixAt(i,leafDummy.matrix);
@@ -1962,12 +1967,15 @@ class Chunk{
       leaves.instanceMatrix.needsUpdate=true;leaves.computeBoundingSphere();g.add(leaves);
 
       const halfX=5.05,halfZ=4.25,doorHalf=.72;
-      const gableShape=new THREE.Shape();gableShape.moveTo(-halfX,0);gableShape.lineTo(halfX,0);gableShape.lineTo(0,1.95);gableShape.closePath();
-      const gableGeometry=new THREE.ShapeGeometry(gableShape);
-      let roofCount=0,porchLightCount=0;
+      const roofRises=[1.5,1.85,2.2,1.65];
+      const gableGeometries=roofRises.map(rise=>{
+        const shape=new THREE.Shape();shape.moveTo(-halfX,0);shape.lineTo(halfX,0);shape.lineTo(0,rise);shape.closePath();
+        return new THREE.ShapeGeometry(shape);
+      });
+      let roofCount=0,porchLightCount=0,mailboxCount=0,binCount=0,fencedHouseCount=0,shedCount=0;
       for(const room of this.rooms){
         const cx=this.originX+(room.x+.5)*cell,cz=this.originZ+(room.z+.5)*cell,yaw=room.yaw||0;
-        const wallHeight=room.twoStorey?4.25:3.2,roofRise=1.95,front=-halfZ;
+        const wallHeight=room.twoStorey?4.25:3.2,roofRise=roofRises[room.style],front=-halfZ;
         const siding=lib["suburbSiding"+room.style],roof=lib["suburbRoof"+(room.style%3)];
         const exitLot=this.exit?.kind==="suburb"&&this.exit.x===room.x&&this.exit.z===room.z;
         addHouseBox("walls"+room.style,siding,cx,cz,yaw,-(halfX+doorHalf)/2,wallHeight/2,front,halfX-doorHalf,wallHeight,.18);
@@ -1977,8 +1985,8 @@ class Chunk{
         addHouseBox("walls"+room.style,siding,cx,cz,yaw,-halfX,wallHeight/2,0,.18,wallHeight,halfZ*2);
         addHouseBox("walls"+room.style,siding,cx,cz,yaw,halfX,wallHeight/2,0,.18,wallHeight,halfZ*2);
         const frontPoint=worldPoint(cx,cz,0,front-.09,yaw),rearPoint=worldPoint(cx,cz,0,halfZ+.09,yaw);
-        addInstance("gableFront"+room.style,gableGeometry,siding,frontPoint.x,wallHeight,frontPoint.z,1,1,1,0,yaw+Math.PI,0);
-        addInstance("gableRear"+room.style,gableGeometry,siding,rearPoint.x,wallHeight,rearPoint.z,1,1,1,0,yaw,0);
+        addInstance("gableFront"+room.style,gableGeometries[room.style],siding,frontPoint.x,wallHeight,frontPoint.z,1,1,1,0,yaw+Math.PI,0);
+        addInstance("gableRear"+room.style,gableGeometries[room.style],siding,rearPoint.x,wallHeight,rearPoint.z,1,1,1,0,yaw,0);
         const roofAngle=Math.atan2(roofRise,halfZ),roofDepth=Math.hypot(halfZ,roofRise);
         const northRoof=worldPoint(cx,cz,0,-halfZ/2,yaw),southRoof=worldPoint(cx,cz,0,halfZ/2,yaw);
         addInstance("roof"+(room.style%3),unitBox,roof,northRoof.x,wallHeight+roofRise/2,northRoof.z,halfX*2+.5,.18,roofDepth+.25,-roofAngle,yaw,0);
@@ -2017,10 +2025,46 @@ class Chunk{
           addHouseBox("chimneyCaps",lib.suburbTrim,cx,cz,yaw,-3.7,wallHeight+1.38,1.65,.95,.12,.95);
         }
         addHouseBox("porches",lib.officeWood,cx,cz,yaw,-1.25,.55,1.1,1.55,.48,.7);
-        if(cycleHash(this.game.seed,this.cx*31+room.x,this.cz*37+room.z,0x91)<.2){
+        addHouseBox("mailboxPosts",lib.suburbTrim,cx,cz,yaw,4.45,.58,front-2.35,.075,1.16,.075);
+        addHouseBox("mailboxes",lib.suburbGarage,cx,cz,yaw,4.45,1.12,front-2.35,.5,.3,.42);
+        addHouseBox("mailboxFlags",lib.suburbDoor,cx,cz,yaw,4.69,1.16,front-2.35,.3,.045,.04);
+        mailboxCount++;
+        if(cycleHash(this.game.seed,this.cx*41+room.x,this.cz*43+room.z,0x93)<.48){
+          const binX=room.style%2===0?-4.25:3.9;
+          addHouseBox("bins",lib.suburbBin,cx,cz,yaw,binX,.53,front-1.85,.58,1.05,.62);
+          addHouseBox("binLids",lib.suburbTrim,cx,cz,yaw,binX,.98,front-1.85,.62,.12,.66);
+          binCount++;
+        }
+        if(room.style%2===1&&cycleHash(this.game.seed,this.cx*53+room.x,this.cz*61+room.z,0x95)<.88){
+          const fenceZ=front-3.35;
+          for(const [left,right] of [[-4.85,-1.35],[1.35,4.85]]){
+            const span=right-left;
+            for(let picket=0;picket<=6;picket++){
+              const px=left+span*picket/6;
+              addHouseBox("fencePickets",lib.suburbFence,cx,cz,yaw,px,.48,fenceZ,.075,.96,.075);
+            }
+            addHouseBox("fenceRails",lib.suburbFence,cx,cz,yaw,(left+right)/2,.27,fenceZ,span+.08,.075,.08);
+            addHouseBox("fenceRails",lib.suburbFence,cx,cz,yaw,(left+right)/2,.72,fenceZ,span+.08,.075,.08);
+            const a=worldPoint(cx,cz,left,fenceZ,yaw),b=worldPoint(cx,cz,right,fenceZ,yaw);
+            this.collisionSegments.push({x1:a.x,z1:a.z,x2:b.x,z2:b.z});
+          }
+          fencedHouseCount++;
+        }
+        if(cycleHash(this.game.seed,this.cx*67+room.x,this.cz*71+room.z,0x96)<.3){
+          const shedZ=halfZ+3.5,shedCenter=worldPoint(cx,cz,0,shedZ,yaw);
+          addHouseBox("sheds",lib.suburbSiding3,cx,cz,yaw,0,1.1,shedZ,3.0,2.2,2.5);
+          addHouseBox("shedRoofs",lib.suburbRoof1,cx,cz,yaw,0,2.32,shedZ,3.25,.16,2.75);
+          const p=[
+            worldPoint(cx,cz,-1.5,shedZ-1.25,yaw),worldPoint(cx,cz,1.5,shedZ-1.25,yaw),
+            worldPoint(cx,cz,1.5,shedZ+1.25,yaw),worldPoint(cx,cz,-1.5,shedZ+1.25,yaw)
+          ];
+          for(let side=0;side<4;side++)this.collisionSegments.push({x1:p[side].x,z1:p[side].z,x2:p[(side+1)%4].x,z2:p[(side+1)%4].z});
+          shedCount++;
+        }
+        if(cycleHash(this.game.seed,this.cx*31+room.x,this.cz*37+room.z,0x91)<.23){
           const p=worldPoint(cx,cz,1.0,front-.22,yaw);
           addHouseBox("porchBulbs",lib.suburbLampBulb,cx,cz,yaw,1.0,2.45,front-.17,.3,.3,.14);
-          this.lightSources.push({position:new THREE.Vector3(p.x,2.5,p.z),color:0xffc17d,baseIntensity:3.1,intensity:3.1,distance:10,decay:2});
+          this.lightSources.push({position:new THREE.Vector3(p.x,2.5,p.z),color:0xffc17d,baseIntensity:65,intensity:65,distance:14,decay:2});
           porchLightCount++;
         }
         const segment=(x1,z1,x2,z2)=>{
@@ -2037,9 +2081,9 @@ class Chunk{
         mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.userData.level9Batch=key;g.add(mesh);
       }
 
-      const treeCount=20,treePositions=[];
+      const treeCount=44,treePositions=[];
       for(let i=0;i<treeCount;i++){
-        const side=i%4,t=(Math.floor(i/4)+1)/6;
+        const side=i%4,t=(Math.floor(i/4)+1)/12;
         const x=side===0||side===1?this.originX+size*t:this.originX+(side===2?9:size-9);
         const z=side===2||side===3?this.originZ+size*t:this.originZ+(side===0?9:size-9);
         treePositions.push({x,z,scale:.8+rng.next()*.55});
@@ -2066,7 +2110,7 @@ class Chunk{
       trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();g.add(trunks);
       for(const canopy of canopies){canopy.instanceMatrix.needsUpdate=true;canopy.computeBoundingSphere();g.add(canopy)}
 
-      const shrubCount=42,shrubGeometry=new THREE.ConeGeometry(.55,1.05,6),shrubs=new THREE.InstancedMesh(shrubGeometry,lib.treeLeaves,shrubCount),shrubDummy=new THREE.Object3D();
+      const shrubCount=72,shrubGeometry=new THREE.ConeGeometry(.55,1.05,6),shrubs=new THREE.InstancedMesh(shrubGeometry,lib.treeLeaves,shrubCount),shrubDummy=new THREE.Object3D();
       for(let i=0;i<shrubCount;i++){
         const room=this.rooms[i%this.rooms.length],hx=this.originX+(room.x+.5)*cell,hz=this.originZ+(room.z+.5)*cell;
         const angle=rng.next()*Math.PI*2,dist=8.5+rng.next()*3.2;
@@ -2096,8 +2140,8 @@ class Chunk{
         treeDummy.position.set(armX,5.08,armZ);treeDummy.rotation.set(0,0,0);treeDummy.updateMatrix();
         if(working){
           litBulbs.setMatrixAt(litCount++,treeDummy.matrix);
-          const cool=i%3===0,color=cool?0xb2c7b4:0xffba72,intensity=cool?5.8:7.0;
-          this.lightSources.push({position:new THREE.Vector3(armX,5.05,armZ),color,baseIntensity:intensity,intensity,distance:25,decay:2});
+          const cool=i%3===0,color=cool?0xc1d5c3:0xffc17d,intensity=cool?280:360;
+          this.lightSources.push({position:new THREE.Vector3(armX,5.05,armZ),color,baseIntensity:intensity,intensity,distance:32,decay:2});
         }else deadBulbs.setMatrixAt(deadCount++,treeDummy.matrix);
         addRectCollision(slot.x,slot.z,.12);
       }
@@ -2106,9 +2150,9 @@ class Chunk{
       litBulbs.instanceMatrix.needsUpdate=true;deadBulbs.instanceMatrix.needsUpdate=true;
       for(const mesh of [poles,arms,heads,litBulbs,deadBulbs]){mesh.computeBoundingSphere();g.add(mesh)}
 
-      const drainGeometry=new THREE.BoxGeometry(.9,.035,.35),drains=new THREE.InstancedMesh(drainGeometry,lib.metal,8),drainDummy=new THREE.Object3D();
-      for(let i=0;i<8;i++){
-        const horizontal=i%2===0,t=(Math.floor(i/2)+1)/5;
+      const drainGeometry=new THREE.BoxGeometry(.9,.035,.35),drains=new THREE.InstancedMesh(drainGeometry,lib.metal,12),drainDummy=new THREE.Object3D();
+      for(let i=0;i<12;i++){
+        const horizontal=i%2===0,t=(Math.floor(i/2)+1)/7;
         drainDummy.position.set(horizontal?this.originX+size*t:centerX+7.7,.055,horizontal?centerZ+7.7:this.originZ+size*t);
         drainDummy.rotation.y=horizontal?0:Math.PI/2;drainDummy.updateMatrix();drains.setMatrixAt(i,drainDummy.matrix);
       }
@@ -2118,7 +2162,12 @@ class Chunk{
       g.userData.level9StreetlightCount=lampSlots.length;
       g.userData.level9WorkingStreetlightCount=litCount;
       g.userData.level9TreeCount=treeCount;
-      g.userData.level9PuddleCount=18;
+      g.userData.level9PuddleCount=puddleCount;
+      g.userData.level9LeafCount=leafCount;
+      g.userData.level9MailboxCount=mailboxCount;
+      g.userData.level9BinCount=binCount;
+      g.userData.level9FencedHouseCount=fencedHouseCount;
+      g.userData.level9ShedCount=shedCount;
       g.userData.level9PorchLightCount=porchLightCount;
     }else if(level.id==="10"){
       const rng=new RNG(this.seedKey()^0x10c0);
@@ -3192,10 +3241,11 @@ class WorldStreamer{
       this.library.floor.color.setHex(0xffffff);this.library.floor.roughness=.96;this.library.floor.metalness=.04;
       this.library.concrete.color.setHex(0xffffff);this.library.concrete.roughness=.97;
     }else if(this.game.level.id==="9"){
-      this.library.floor.color.setHex(0x26332c);this.library.floor.roughness=.94;this.library.floor.metalness=0;
-      this.library.asphalt.color.setHex(0x252c2a);this.library.asphalt.roughness=.62;
-      this.library.wetAsphalt.color.setHex(0x111b19);this.library.wetAsphalt.roughness=.15;
-      this.library.lawn.color.setHex(0x33412f);this.library.sidewalk.color.setHex(0x777d75);
+      this.library.floor.color.setHex(0x2b382e);this.library.floor.roughness=.94;this.library.floor.metalness=0;
+      this.library.asphalt.color.setHex(0x2c3430);this.library.asphalt.roughness=.62;
+      this.library.wetAsphalt.color.setHex(0x202a25);this.library.wetAsphalt.roughness=.16;
+      this.library.lawn.color.setHex(0x3d4a32);this.library.sidewalk.color.setHex(0x85877d);
+      this.library.treeLeaves.color.setHex(0x66734b);
     }else if(this.game.level.id==="10"){
       this.library.floor.color.setHex(0x8a7e4a);this.library.floor.roughness=.98;this.library.floor.metalness=0;
     }else if(this.game.level.id==="5"){
@@ -3247,6 +3297,11 @@ class WorldStreamer{
       if(assetLevel.id==="8"){
         assetLibrary.floor.color.setHex(0xffffff);
         assetLibrary.concrete.color.setHex(0xffffff);
+      }else if(assetLevel.id==="9"){
+        assetLibrary.wetAsphalt.color.setHex(0x202a25);
+        assetLibrary.wetAsphalt.roughness=.16;
+        assetLibrary.wetAsphalt.clearcoat=.96;
+        assetLibrary.wetAsphalt.clearcoatRoughness=.08;
       }
       this.updateSurfaceTiling();
       this.updateWallTextureTiling();
@@ -3972,8 +4027,9 @@ class Player{
     const washScale=.14+.86*wallFade;
     const beamScale=.05+.95*wallFade;
 
-    this.game.flash.distance=25;
-    this.game.flash.angle=.55;
+    const level9Flashlight=this.game.level.id==="9",flashlightScale=level9Flashlight?6:1,flashlightRange=level9Flashlight?36:25;
+    this.game.flash.distance=flashlightRange;
+    this.game.flash.angle=level9Flashlight?.62:.55;
     this.game.flash.penumbra=.82;
     this.game.flash.decay=2;
     const warmup=1-Math.min(1,this.flashWarmup/1.15);
@@ -3981,17 +4037,17 @@ class Player{
     // SpotLight intensity is candela in current Three.js, not the old
     // arbitrary point-light scale. Keep the spill broad and restrained.
     this.game.flash.intensity=this.flashlight
-      ? (32+beamPower*128)*washScale*flashRamp*flashZoneBoost
+      ? (32+beamPower*128)*flashlightScale*washScale*flashRamp*flashZoneBoost
       : 0;
 
-    this.game.flashFill.distance=25;
-    this.game.flashFill.angle=.25;
+    this.game.flashFill.distance=flashlightRange;
+    this.game.flashFill.angle=level9Flashlight?.29:.25;
     this.game.flashFill.penumbra=.58;
     this.game.flashFill.decay=2;
     // The tighter center hotspot carries most of the throw; both cones
     // use inverse-square attenuation (decay=2) over the same 25 m range.
     this.game.flashFill.intensity=this.flashlight
-      ? (180+beamPower*720)*beamScale*flashRamp*flashZoneBoost
+      ? (180+beamPower*720)*flashlightScale*beamScale*flashRamp*flashZoneBoost
       : 0;
 
     this.game.blackoutLight.position.copy(this.game.camera.position);
@@ -4959,7 +5015,7 @@ export class BackroomsGame{
     this.baseLevelFogColor=this.level.id==="7"?new THREE.Color(0x8bc3e8):new THREE.Color(this.level.theme.fog??0x000000);
     this.baseLevelFogDensity=this.level.id==="7"?.00042:(this.level.fogDensity??(this.level.id==="37"?.0012:.038));
     this.waterDepthBlend=0;this.totalBlackoutEnvironmentFlicker=1;
-    this.ambient.color.setHex(this.level.theme.ambient);this.ambient.groundColor.setHex(this.level.id==="10"?0x9a9678:this.level.id==="7"?0x8ab0c0:this.level.id==="4"?0x7d898b:this.level.id==="37"?0xb8c8c4:this.level.id==="9"?0x17251d:0x080704);this.ambient.intensity=this.level.id==="7"||this.level.id==="10"?Math.max(this.level.ambientIntensity??.85,1.05):this.level.id==="37"?Math.max(this.level.ambientIntensity??.9,.95):(this.level.ambientIntensity??(this.level.id==="1"?.026:this.level.id==="0"?.044:.052));
+    this.ambient.color.setHex(this.level.theme.ambient);this.ambient.groundColor.setHex(this.level.id==="10"?0x9a9678:this.level.id==="7"?0x8ab0c0:this.level.id==="4"?0x7d898b:this.level.id==="37"?0xb8c8c4:this.level.id==="9"?0x263a2d:0x080704);this.ambient.intensity=this.level.id==="7"||this.level.id==="10"?Math.max(this.level.ambientIntensity??.85,1.05):this.level.id==="37"?Math.max(this.level.ambientIntensity??.9,.95):(this.level.ambientIntensity??(this.level.id==="1"?.026:this.level.id==="0"?.044:.052));
     const openSky=["9","10"].includes(this.level.id);
     // Level 7 uses a controlled blue gradient sky; the Preetham dome and
     // nearly-white cloud sheet were washing the horizon out to white.
@@ -4984,8 +5040,8 @@ export class BackroomsGame{
     skyUniforms.sunPosition.value.set(-.32,sunY,-.74).normalize();
     this.daylight.color.setHex(this.level.id==="10"?0xfff6e8:this.level.id==="9"?0x8499bd:this.level.id==="7"?0xd5eaff:0xe4edf0);
     this.daylight.position.set(-35,this.level.id==="9"?-18:this.level.id==="7"?34:88,24);
-    this.daylight.intensity=this.level.id==="10"?1.55:this.level.id==="7"?1.22:this.level.id==="9"?.035:0;
-    this.renderer.toneMappingExposure=["7","10"].includes(this.level.id)?(this.level.id==="7"?1.08:1.35):this.level.id==="9"?.95:.78;
+    this.daylight.intensity=this.level.id==="10"?1.55:this.level.id==="7"?1.22:this.level.id==="9"?.08:0;
+    this.renderer.toneMappingExposure=["7","10"].includes(this.level.id)?(this.level.id==="7"?1.08:1.35):this.level.id==="9"?1.08:.78;
     if(this.totalBlackoutActive)this.captureTotalBlackoutLighting();
     this.audio.setLevel?.(this.level.id);
     const flashlightColor=this.level.id==="2"?0xd9d7ff:0xfff1d5;

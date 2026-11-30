@@ -698,6 +698,8 @@ export function makeLibrary(level){
     suburbDoor:new THREE.MeshStandardMaterial({color:0x45352c,roughness:.86,metalness:0}),
     suburbGarage:new THREE.MeshStandardMaterial({color:0x56615a,roughness:.9,metalness:0}),
     suburbDriveway:new THREE.MeshStandardMaterial({color:0x4b514d,roughness:.9,metalness:0}),
+    suburbFence:new THREE.MeshStandardMaterial({color:0x98988c,roughness:.9,metalness:0}),
+    suburbBin:new THREE.MeshStandardMaterial({color:0x354a40,roughness:.88,metalness:.02}),
     suburbLampBulb:new THREE.MeshStandardMaterial({color:0xffd7a5,roughness:.32,metalness:0,emissive:0xffad61,emissiveIntensity:2.5}),
     officePlastic:level.id==="4"?createPBRMaterial({base:0xe8e9e6,seed:444,rough:.96,scale:2.6,normalStrength:.14}):new THREE.MeshStandardMaterial({color:0xe8e8e4,roughness:.88,metalness:0}),
     officeColumn:new THREE.MeshStandardMaterial({color:0xf2f2ee,roughness:.9,metalness:0}),
@@ -724,7 +726,7 @@ export function makeLibrary(level){
     asphalt:3.0,wetAsphalt:3.0,sidewalk:2.4,lawn:1.5,farmDirt:2.4,
     suburbSiding0:2.4,suburbSiding1:2.4,suburbSiding2:2.4,suburbSiding3:2.4,
     suburbRoof0:2.4,suburbRoof1:2.4,suburbRoof2:2.4,suburbTrim:1.0,suburbWindow:1.0,
-    suburbDoor:1.4,suburbGarage:1.4,suburbDriveway:2.4
+    suburbDoor:1.4,suburbGarage:1.4,suburbDriveway:2.4,suburbFence:1.2,suburbBin:1.0
   };
   for(const [key,tileSize] of Object.entries(worldUvSizes)){
     const material=library[key];
