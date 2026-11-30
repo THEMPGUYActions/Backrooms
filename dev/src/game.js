@@ -2939,7 +2939,7 @@ class Chunk{
         const materials=Array.isArray(object.material)?object.material:[object.material];
         for(const material of materials){
           if(!material)continue;
-          if(material.color){material.userData.baseBlackoutColor??=material.color.clone();material.color.setRGB(0,0,0);}
+          // Preserve albedo so the player's independent flashlight can illuminate the room.
           if(material.emissive){material.userData.baseBlackoutEmissive??=material.emissiveIntensity;material.emissiveIntensity=0;}
         }
       });
@@ -5233,8 +5233,8 @@ export class BackroomsGame{
     this.cloudLayer.visible=false;
     this.scene.background?.setHex?.(0x000000);
     if(this.scene.fog){this.scene.fog.color.setHex(0x000000);this.scene.fog.density=.075;}
-    this.flash.intensity=0;
-    this.flashFill.intensity=0;
+    // The camera-mounted player spotlights are deliberately not part of the
+    // environmental light shutdown; Player.update owns their intensity.
     this.blackoutLight.intensity=0;
     for(const light of this.localLights){light.intensity=0;light.visible=false;}
     if(!this.totalBlackoutWorldSuppressed){
@@ -5246,8 +5246,8 @@ export class BackroomsGame{
         const materials=Array.isArray(object.material)?object.material:[object.material];
         for(const material of materials){
           if(!material)continue;
-          if(material.isShaderMaterial){object.userData.baseBlackoutVisible??=object.visible;object.visible=false;}
-          if(material.color){material.userData.baseBlackoutColor??=material.color.clone();material.color.setRGB(0,0,0);}
+          // Keep lit material albedo intact for the player's flashlight.
+          // Suppress only emissive output that would otherwise glow without power.
           if(material.emissive){material.userData.baseBlackoutEmissive??=material.emissiveIntensity;material.emissiveIntensity=0;}
         }
       });
