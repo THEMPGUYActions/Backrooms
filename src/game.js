@@ -4965,7 +4965,8 @@ export class BackroomsGame{
     // nearly-white cloud sheet were washing the horizon out to white.
     this.sky.visible=openSky;
     this.oceanSky.visible=this.level.id==="7";
-    this.cloudLayer.visible=this.level.id==="7"||this.level.id==="10";
+    this.cloudLayer.visible=this.level.id==="7"||openSky;
+    if(this.level.id==="9")this.cloudLayer.visible=false;
     this.scene.background=new THREE.Color(this.level.id==="7"?0x8bc3e8:this.level.id==="10"?0xc3d2de:this.level.id==="37"?0xd8e8e4:(this.level.theme.fog??0x000000));
     this.cloudLayer.material.uniforms.coverage.value=this.level.id==="7"?.62:this.level.id==="10"?.43:.63;
     this.cloudLayer.material.uniforms.opacity.value=this.level.id==="7"?.21:this.level.id==="10"?.48:.42;

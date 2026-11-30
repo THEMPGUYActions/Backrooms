@@ -411,7 +411,7 @@ async function checkLevelEnvironment(){
   if(!game.includes('this.sky.visible=openSky')||!game.includes('const sunY=this.level.id==="9"?-.18:this.level.id==="10"?.48:.68'))fail("Outdoor sky must keep the day levels on the physical sky and leave Level 9 nocturnal");
   if(!game.includes('this.daylight.intensity=this.level.id==="10"?1.55'))fail("Level 10 must have direct daylight illumination");
   if(LEVELS["9"].ambientIntensity<.28||LEVELS["9"].fogDensity<.003||LEVELS["9"].fogDensity>.008)fail("Level 9 needs readable midnight ambience with distant fog");
-  for(const token of ["level9HouseCount=this.rooms.length","level9GabledRoofCount=roofCount","level9WorkingStreetlightCount=litCount","level9TreeCount=treeCount","level9PuddleCount=18","this.cloudLayer.visible=this.level.id===\"7\"||this.level.id===\"10\"","const gableGeometry=new THREE.ShapeGeometry(gableShape)"]){
+  for(const token of ["level9HouseCount=this.rooms.length","level9GabledRoofCount=roofCount","level9WorkingStreetlightCount=litCount","level9TreeCount=treeCount","level9PuddleCount=18","this.cloudLayer.visible=this.level.id===\"7\"||openSky","if(this.level.id===\"9\")this.cloudLayer.visible=false","const gableGeometry=new THREE.ShapeGeometry(gableShape)"]){
     if(!game.includes(token))fail("Level 9 residential houses, gables, streetlights, foliage or open night sky are incomplete: "+token);
   }
   if(!game.includes('const openSky=["9","10"].includes(this.level.id)')||!game.includes('const LEVELS_WITHOUT_GLOBAL_CEILING=new Set(["4","6","7","9","10"])'))fail("Level 9 must preserve its outdoor sky and hidden global ceiling");
