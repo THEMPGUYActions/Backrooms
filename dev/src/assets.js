@@ -686,6 +686,19 @@ export function makeLibrary(level){
     lawn:new THREE.MeshStandardMaterial({color:0x46513a,roughness:.99,metalness:0}),
     farmDirt:new THREE.MeshStandardMaterial({color:0x554a35,roughness:.98,metalness:0}),
     leaf:new THREE.MeshStandardMaterial({color:0x5b5b3e,roughness:.98,metalness:0}),
+    suburbSiding0:new THREE.MeshStandardMaterial({color:0x79877b,roughness:.92,metalness:0}),
+    suburbSiding1:new THREE.MeshStandardMaterial({color:0x596d78,roughness:.92,metalness:0}),
+    suburbSiding2:new THREE.MeshStandardMaterial({color:0x8c8980,roughness:.94,metalness:0}),
+    suburbSiding3:new THREE.MeshStandardMaterial({color:0x68564d,roughness:.95,metalness:0}),
+    suburbRoof0:new THREE.MeshStandardMaterial({color:0x29302f,roughness:.94,metalness:.02}),
+    suburbRoof1:new THREE.MeshStandardMaterial({color:0x43342e,roughness:.95,metalness:.01}),
+    suburbRoof2:new THREE.MeshStandardMaterial({color:0x394338,roughness:.94,metalness:.01}),
+    suburbTrim:new THREE.MeshStandardMaterial({color:0xa9aaa0,roughness:.84,metalness:0}),
+    suburbWindow:new THREE.MeshStandardMaterial({color:0x080e0d,roughness:.38,metalness:.02}),
+    suburbDoor:new THREE.MeshStandardMaterial({color:0x45352c,roughness:.86,metalness:0}),
+    suburbGarage:new THREE.MeshStandardMaterial({color:0x56615a,roughness:.9,metalness:0}),
+    suburbDriveway:new THREE.MeshStandardMaterial({color:0x4b514d,roughness:.9,metalness:0}),
+    suburbLampBulb:new THREE.MeshStandardMaterial({color:0xffd7a5,roughness:.32,metalness:0,emissive:0xffad61,emissiveIntensity:2.5}),
     officePlastic:level.id==="4"?createPBRMaterial({base:0xe8e9e6,seed:444,rough:.96,scale:2.6,normalStrength:.14}):new THREE.MeshStandardMaterial({color:0xe8e8e4,roughness:.88,metalness:0}),
     officeColumn:new THREE.MeshStandardMaterial({color:0xf2f2ee,roughness:.9,metalness:0}),
     officeCeilingTile:level.id==="4"?createPBRMaterial({base:0xc9cdca,seed:445,rough:.97,scale:2.1,normalStrength:.12}):new THREE.MeshStandardMaterial({color:0xc9cdca,roughness:.94,metalness:0}),
@@ -708,7 +721,10 @@ export function makeLibrary(level){
     metal:1.25,rustMetal:1.25,pole:1.2,pillar:1.2,
     crate:.9,stairs:1.8,trim:1.0,trimTop:1.0,redFloor:2.4,
     officeWood:1.8,mahogany:1.8,officePlastic:2.4,officeCeilingTile:2.1,
-    asphalt:3.0,wetAsphalt:3.0,sidewalk:2.4,lawn:1.5,farmDirt:2.4
+    asphalt:3.0,wetAsphalt:3.0,sidewalk:2.4,lawn:1.5,farmDirt:2.4,
+    suburbSiding0:2.4,suburbSiding1:2.4,suburbSiding2:2.4,suburbSiding3:2.4,
+    suburbRoof0:2.4,suburbRoof1:2.4,suburbRoof2:2.4,suburbTrim:1.0,suburbWindow:1.0,
+    suburbDoor:1.4,suburbGarage:1.4,suburbDriveway:2.4
   };
   for(const [key,tileSize] of Object.entries(worldUvSizes)){
     const material=library[key];
