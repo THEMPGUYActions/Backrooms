@@ -297,10 +297,10 @@ export const LEVELS = {
       wallRough: 0.94,
       floor: 0x202825,
       ceiling: 0x121b17,
-      fog: 0x283831,
+      fog: 0x39483d,
       accent: 0x91a08e,
       light: 0xffc17d,
-      ambient: 0x334539
+      ambient: 0x465541
     },
     cellSize: 18,
     wallHeight: 4.1,
@@ -313,8 +313,8 @@ export const LEVELS = {
     batteryChance: 0.10,
     objective: "Follow the wet residential streets. Search the houses, but watch the fog.",
     safe: false,
-    ambientIntensity: 0.32,
-    fogDensity: 0.0045
+    ambientIntensity: 0.50,
+    fogDensity: 0.0068
   },
   "10": {
     id: "10",
