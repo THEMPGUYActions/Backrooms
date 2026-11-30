@@ -457,10 +457,13 @@ async function checkStartupAndLevelPresentation(){
   if(!css.includes(".intro-ready .intro-audio-page")||!css.includes("animation:intro-audio-sequence 1s ease 15.25s forwards"))fail("Intro audio gate timeline is missing");
   if(css.includes(".intro-screen,.intro-page,.brand-logo,.movie-title,.movie-present,.audio-gate{\n    animation-duration:.01ms"))fail("Reduced-motion CSS must not collapse the intro into a near-instant flash");
   if(!main.includes("if(event.persisted)window.location.reload()"))fail("Back-forward cache restoration must start a fresh intro timeline");
-  if(!sw.includes("backrooms-assets-v72"))fail("Service-worker cache version must change when startup and scene bundles change");
-  for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.flash.intensity=0","this.flashFill.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
-    if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required all-lights-off control: "+token);
+  if(!sw.includes("backrooms-assets-v73"))fail("Service-worker cache version must change when startup and scene bundles change");
+  for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
+    if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }
+  if(game.includes("this.flash.intensity=0;")||game.includes("this.flashFill.intensity=0;"))fail("Blackout must not override the player-owned flashlight spotlights");
+  if(!game.includes("this.game.flash.intensity=this.flashlight")||!game.includes("this.game.flashFill.intensity=this.flashlight"))fail("Player flashlight spotlights must remain controlled by Player.update");
+  if(game.includes("material.color.setRGB(0,0,0)"))fail("Blackout must preserve material albedo so the player flashlight can illuminate geometry");
   for(const token of ["this.waterRegions=[]","waterRegionAt(x,z)","backrooms-level37-pool-water-v1","poolWaterSurfaceHeight","minX:poolMinX+.2","swimmable:true,type:\"deep-pool\"","this.floorSurface.visible=false","this.updateTotalBlackoutEnvironment()","this.oceanSky.visible=this.level.id===\"7\""]){
     if(!game.includes(token))fail("Poolrooms/deep-water/environment-flicker implementation missing: "+token);
   }
