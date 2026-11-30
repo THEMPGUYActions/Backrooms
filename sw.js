@@ -1,14 +1,14 @@
-const CACHE_NAME="backrooms-assets-v73";
+const CACHE_NAME="backrooms-assets-v74";
 const CORE=[
   "index.html",
   "styles.css",
-  "src/main.js?v=20261130-flashlight-blackout1",
-  "src/game.js?v=20261130-flashlight-blackout1",
+  "src/main.js?v=20261130-level9-suburbs1",
+  "src/game.js?v=20261130-level9-suburbs1",
   "src/entity-models.js",
-  "src/assets.js?v=20261125-level0-architecture-daylight-sky1",
+  "src/assets.js?v=20261130-level9-suburbs1",
   "src/level1-wet.js?v=20261120-l2-pipe-uv-junctions2",
   "src/input.js?v=20261120-l2-pipe-uv-junctions2",
-  "src/levels.js?v=20261120-level4-office-level1-multifloor1",
+  "src/levels.js?v=20261130-level9-suburbs1",
   "src/audio.js?v=20261125-level0-fluorescent-acoustics1",
   "src/admin.js?v=20261125-admin-teleport-queue3",
   "src/fixes.js?v=20261125-manila-dispatch2",

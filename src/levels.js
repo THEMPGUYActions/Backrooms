@@ -293,18 +293,18 @@ export const LEVELS = {
     sourceUrl: "https://backrooms-wiki.wikidot.com/level-9",
     next: "10",
     theme: {
-      wall: 0x5e6662,
-      wallRough: 0.92,
-      floor: 0x1c2226,
-      ceiling: 0x12161a,
-      fog: 0x3a484a,
-      accent: 0x7a9088,
-      light: 0xa8b8b0,
-      ambient: 0x0c1216
+      wall: 0x657168,
+      wallRough: 0.94,
+      floor: 0x202825,
+      ceiling: 0x121b17,
+      fog: 0x283831,
+      accent: 0x91a08e,
+      light: 0xffc17d,
+      ambient: 0x334539
     },
     cellSize: 18,
     wallHeight: 4.1,
-    darkness: 0.62,
+    darkness: 0.48,
     holeChance: 0,
     pipeChance: 0,
     entity: "smiler",
@@ -313,7 +313,7 @@ export const LEVELS = {
     batteryChance: 0.10,
     objective: "Follow the wet residential streets. Search the houses, but watch the fog.",
     safe: false,
-    ambientIntensity: 0.18,
+    ambientIntensity: 0.32,
     fogDensity: 0.0045
   },
   "10": {

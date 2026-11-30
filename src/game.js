@@ -7,8 +7,8 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { InputManager } from "./input.js?v=20261120-level7-ocean-sky-swim1";
 import { Level1Reflection } from "./level1-wet.js?v=20261120-level7-ocean-sky-swim1";
 import { AudioDirector } from "./audio.js?v=20261125-level0-fluorescent-acoustics1";
-import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261120-level4-office-level1-multifloor1";
-import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261125-level0-architecture-daylight-sky1";
+import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs1";
+import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs1";
 import { EntityModelLibrary } from "./entity-models.js?v=20261024-bacteria-roof3";
 
 function oceanSurfaceHeight(x,z,time){
@@ -468,9 +468,14 @@ class Chunk{
         // The ocean is intentionally open. Its boundaries are water, not walls.
         this.walls.fill(0);
       }else if(level.id==="9"){
-        // Suburban blocks are open streets with discrete lots, not indoor maze walls.
         this.walls.fill(0);
-        this.rooms.push({x:1,z:1,w:2,h:2,type:"suburban"},{x:cells-4,z:cells-4,w:2,h:2,type:"suburban"});
+        const centerX=this.originX+this.world.size/2,centerZ=this.originZ+this.world.size/2;
+        const lots=[[27,-81,Math.PI/2],[-27,-81,-Math.PI/2],[27,81,Math.PI/2],[-27,81,-Math.PI/2],[-81,27,0],[81,27,0],[-81,-27,Math.PI],[81,-27,Math.PI]];
+        for(const [offsetX,offsetZ,yaw] of lots){
+          const x=Math.round((centerX+offsetX-this.originX)/level.cellSize-.5);
+          const z=Math.round((centerZ+offsetZ-this.originZ)/level.cellSize-.5);
+          this.rooms.push({x,z,w:1,h:1,type:"suburban",yaw,style:Math.floor(cycleHash(this.game.seed,this.cx*17+x,this.cz*19+z,9)*4),twoStorey:cycleHash(this.game.seed,this.cx*23+x,this.cz*29+z,91)<.3});
+        }
       }else if(level.id==="10"){
         // The wheat fields are open terrain; the final route is a barn door,
         // not a fake perimeter wall around each streamed chunk.
@@ -949,12 +954,14 @@ class Chunk{
         for(let i=0;i<7;i++)box(g,new THREE.BoxGeometry(1.1,.08,.08),lib.metal,px,-.35-i*.32,pz);
         this.exit.position=new THREE.Vector3(px,.82,pz);
       }else if(e.kind==="suburb"){
-        const px=this.originX+(e.x+e.w/2)*cell,pz=this.originZ+(e.z+e.h/2)*cell-3.28;
-        box(g,new THREE.BoxGeometry(1.18,2.3,.09),lib.exitDoor,px,1.15,pz);
-        for(const side of [-1,1])box(g,new THREE.BoxGeometry(.1,2.48,.14),lib.exitFrame,px+side*.66,1.24,pz);
-        box(g,new THREE.BoxGeometry(1.42,.12,.16),lib.exitFrame,px,2.42,pz);
-        this.exit.position=new THREE.Vector3(px,1.1,pz-.5);
-        this.lightSources.push({position:new THREE.Vector3(px,2.5,pz-.5),color:0x9cdb9a,baseIntensity:2.6,intensity:2.6,distance:6,decay:2});
+        const cx=this.originX+(e.x+e.w/2)*cell,cz=this.originZ+(e.z+e.h/2)*cell,yaw=e.yaw||0;
+        const frontX=-Math.sin(yaw),frontZ=-Math.cos(yaw),doorDistance=4.48;
+        const px=cx+frontX*doorDistance,pz=cz+frontZ*doorDistance;
+        box(g,new THREE.BoxGeometry(1.18,2.3,.09),lib.exitDoor,px,1.15,pz,0,yaw,0);
+        for(const side of [-1,1])box(g,new THREE.BoxGeometry(.1,2.48,.14),lib.exitFrame,px+side*.66*Math.cos(yaw),1.24,pz-side*.66*Math.sin(yaw),0,yaw,0);
+        box(g,new THREE.BoxGeometry(1.42,.12,.16),lib.exitFrame,px,2.42,pz,0,yaw,0);
+        this.exit.position=new THREE.Vector3(px+frontX*.5,1.1,pz+frontZ*.5);
+        this.lightSources.push({position:new THREE.Vector3(px,2.5,pz),color:0x9cdb9a,baseIntensity:2.6,intensity:2.6,distance:7,decay:2});
       }else if(e.kind==="field"){
         const px=this.originX+(e.x+.5)*cell,pz=this.originZ+(e.z+.5)*cell-3.25;
         for(const side of [-1,1])box(g,new THREE.BoxGeometry(.14,4.2,.18),lib.exitFrame,px+side*1.18,2.1,pz);
@@ -1911,76 +1918,208 @@ class Chunk{
         box(sign,new THREE.BoxGeometry(.42,.035,.04),lib.indicator,0,2.05,.08);g.add(sign);
       }
     }else if(level.id==="9"){
-      const rng=new RNG(this.seedKey()^0x9b42);
-      // Unpainted wet asphalt streets, stone sidewalks and grassy front lots.
-      box(g,new THREE.BoxGeometry(size,.04,8.8),lib.asphalt,this.originX+size/2,.012,this.originZ+size/2);
-      box(g,new THREE.BoxGeometry(8.8,.04,size),lib.asphalt,this.originX+size/2,.014,this.originZ+size/2);
-      for(const side of [-1,1]){
-        box(g,new THREE.BoxGeometry(size,.08,1.8),lib.sidewalk,this.originX+size/2,.045,this.originZ+size/2+side*5.25);
-        box(g,new THREE.BoxGeometry(1.8,.08,size),lib.sidewalk,this.originX+size/2+side*5.25,.045,this.originZ+size/2);
-        box(g,new THREE.BoxGeometry(size,.035,8),lib.lawn,this.originX+size/2,.012,this.originZ+size/2+side*18);
-        box(g,new THREE.BoxGeometry(8,.035,size),lib.lawn,this.originX+size/2+side*18,.012,this.originZ+size/2);
-      }
-      // Rainwater gathers in shallow, irregular patches on the unmarked road.
-      for(let i=0;i<5;i++){
-        const px=this.originX+size*(.12+rng.next()*.76),pz=this.originZ+size*(.5+(rng.next()-.5)*.12);
-        const puddle=new THREE.Mesh(tileGeometryUV(new THREE.CircleGeometry(.8+rng.next()*1.5,18),lib.wetAsphalt),lib.wetAsphalt);
-        puddle.rotation.x=-Math.PI/2;puddle.scale.set(1.8,.65,1);puddle.position.set(px,.038,pz);g.add(puddle);
-      }
-      const leafGeometry=new THREE.PlaneGeometry(.18,.1),leaves=new THREE.InstancedMesh(leafGeometry,lib.leaf,90),leafDummy=new THREE.Object3D();
-      for(let i=0;i<90;i++){
-        const x=this.originX+rng.next()*size,z=this.originZ+rng.next()*size;
-        leafDummy.position.set(x,.045,z);leafDummy.rotation.x=-Math.PI/2;leafDummy.rotation.z=rng.next()*Math.PI*2;
-        leafDummy.scale.set(.55+rng.next(),.55+rng.next(),1);leafDummy.updateMatrix();leaves.setMatrixAt(i,leafDummy.matrix);
-      }
-      leaves.instanceMatrix.needsUpdate=true;g.add(leaves);
-      for(let roomIndex=0;roomIndex<this.rooms.length;roomIndex++){
-        const room=this.rooms[roomIndex];
-        const x=this.originX+(room.x+room.w/2)*cell,z=this.originZ+(room.z+room.h/2)*cell;
-        const house=new THREE.Group();house.position.set(x,0,z);
-        const front=-4.0,halfX=4.35,halfZ=3.85,doorHalf=.68;
-        const wallMat=roomIndex%2?lib.officePlastic:lib.maintenanceWall;
-        const roofMat=roomIndex%2?lib.mahogany:lib.officeWood;
-        // Build a hollow house shell with a real front-door opening, not a solid box.
-        box(house,new THREE.BoxGeometry(halfX-doorHalf,3,.14),wallMat,-(halfX+doorHalf)/2,1.5,front);
-        box(house,new THREE.BoxGeometry(halfX-doorHalf,3,.14),wallMat,(halfX+doorHalf)/2,1.5,front);
-        box(house,new THREE.BoxGeometry(doorHalf*2,.8,.14),wallMat,0,2.6,front);
-        box(house,new THREE.BoxGeometry(halfX*2,3,.14),wallMat,0,1.5,halfZ);
-        box(house,new THREE.BoxGeometry(.14,3,halfZ*2),wallMat,-halfX,1.5,0);
-        box(house,new THREE.BoxGeometry(.14,3,halfZ*2),wallMat,halfX,1.5,0);
-        const roof=box(house,new THREE.BoxGeometry(halfX*2+.5,.3,halfZ*2+.5),roofMat,0,3.08,0);roof.rotation.z=.035;
-        // Front porch, steps and a garage bay make the lots read as homes.
-        box(house,new THREE.BoxGeometry(2.6,.16,1.2),lib.officeWood,0,.12,-5.0);
-        box(house,new THREE.BoxGeometry(2.0,.12,.42),lib.officeWood,0,.06,-5.75);
-        // Furnished but unpowered interior silhouettes.
-        box(house,new THREE.BoxGeometry(1.6,.52,.72),lib.mahogany,-1.65,.55,1.1);
-        box(house,new THREE.BoxGeometry(.8,1.7,.5),lib.officeWood,2.1,.85,1.3);
-        for(const wx of [-2.7,2.7]){
-          box(house,new THREE.BoxGeometry(1.2,1.0,.06),lib.dark,wx,1.95,front-.08);
-          box(house,new THREE.BoxGeometry(1.32,.07,.08),lib.trim,wx,1.95,front-.12);
-        }
-        const isExitLot=this.exit?.kind==="suburb"&&this.exit.x===room.x&&this.exit.z===room.z;
-        box(house,new THREE.BoxGeometry(1.12,2.2,.07),isExitLot?lib.exitDoor:lib.officeWood,0,1.1,front-.08);
-        for(const wx of [-2.1,2.1]){
-          box(house,new THREE.BoxGeometry(1.15,1.0,.07),lib.dark,wx,1.95,front-.08);
-          box(house,new THREE.BoxGeometry(1.26,.06,.09),lib.trim,wx,1.95,front-.12);
-        }
-        g.add(house);
+      const rng=new RNG(this.seedKey()^0x9b42),centerX=this.originX+size/2,centerZ=this.originZ+size/2;
+      const unitBox=new THREE.BoxGeometry(1,1,1),batches=new Map(),dummy=new THREE.Object3D();
+      const addInstance=(key,geometry,material,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0)=>{
+        let batch=batches.get(key);if(!batch){batch={geometry,material,matrices:[]};batches.set(key,batch)}
+        dummy.position.set(x,y,z);dummy.rotation.set(rx,ry,rz,"YXZ");dummy.scale.set(sx,sy,sz);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());
+      };
+      const worldPoint=(cx,cz,lx,lz,yaw)=>{
+        const c=Math.cos(yaw),s=Math.sin(yaw);return {x:cx+lx*c+lz*s,z:cz-lx*s+lz*c};
+      };
+      const addHouseBox=(key,material,cx,cz,yaw,lx,ly,lz,sx,sy,sz,rx=0,ry=0)=>{
+        const p=worldPoint(cx,cz,lx,lz,yaw);addInstance(key,unitBox,material,p.x,ly,p.z,sx,sy,sz,rx,yaw+ry,0);
+      };
+      const addRectCollision=(x,z,r)=>{
         this.collisionSegments.push(
-          {x1:x-halfX,z1:z-halfZ,x2:x-doorHalf,z2:z-halfZ},
-          {x1:x+doorHalf,z1:z-halfZ,x2:x+halfX,z2:z-halfZ},
-          {x1:x+halfX,z1:z-halfZ,x2:x+halfX,z2:z+halfZ},
-          {x1:x+halfX,z1:z+halfZ,x2:x-halfX,z2:z+halfZ},
-          {x1:x-halfX,z1:z+halfZ,x2:x-halfX,z2:z-halfZ}
+          {x1:x-r,z1:z-r,x2:x+r,z2:z-r},{x1:x+r,z1:z-r,x2:x+r,z2:z+r},
+          {x1:x+r,z1:z+r,x2:x-r,z2:z+r},{x1:x-r,z1:z+r,x2:x-r,z2:z-r}
         );
+      };
+      box(g,new THREE.BoxGeometry(size,.055,10.6),lib.wetAsphalt,centerX,.006,centerZ);
+      box(g,new THREE.BoxGeometry(10.6,.055,size),lib.wetAsphalt,centerX,.008,centerZ);
+      for(const side of [-1,1]){
+        box(g,new THREE.BoxGeometry(size,.14,2.0),lib.sidewalk,centerX,.035,centerZ+side*6.25);
+        box(g,new THREE.BoxGeometry(2.0,.14,size),lib.sidewalk,centerX+side*6.25,.035,centerZ);
+        box(g,new THREE.BoxGeometry(size,.035,7.5),lib.lawn,centerX,.008,centerZ+side*19.5);
+        box(g,new THREE.BoxGeometry(7.5,.035,size),lib.lawn,centerX+side*19.5,.008,centerZ);
       }
-      for(let i=0;i<5;i++){
-        const x=this.originX+size*(.12+i*.19),z=this.originZ+size*(i%2?.46:.54);
-        const pole=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(.055,.085,4.4,7),lib.metal),lib.metal);pole.position.set(x,2.2,z);g.add(pole);
-        box(g,new THREE.BoxGeometry(1.0,.08,.08),lib.metal,x+.45,4.28,z);
-        const bulb=box(g,new THREE.BoxGeometry(.28,.12,.2),lib.dark,x+.9,4.22,z);bulb.userData.light=false;
-        if(rng.next()<.28)this.lightSources.push({position:new THREE.Vector3(x+.9,4.15,z),color:0xd8e0d9,baseIntensity:7,intensity:7,distance:9,decay:2});
+      for(let i=0;i<18;i++){
+        const horizontal=i%2===0,t=.08+rng.next()*.84;
+        const x=horizontal?this.originX+size*t:centerX+(rng.next()-.5)*5.4;
+        const z=horizontal?centerZ+(rng.next()-.5)*5.4:this.originZ+size*t;
+        const puddle=new THREE.Mesh(tileGeometryUV(new THREE.CircleGeometry(.5+rng.next()*1.15,18),lib.wetAsphalt),lib.wetAsphalt);
+        puddle.rotation.x=-Math.PI/2;puddle.rotation.z=rng.next()*Math.PI;
+        puddle.scale.set(1.2+rng.next()*1.1,1,.7+rng.next()*.6);
+        puddle.position.set(x,.04+rng.next()*.003,z);puddle.renderOrder=1;g.add(puddle);
       }
+      const leafGeometry=new THREE.PlaneGeometry(.16,.085),leaves=new THREE.InstancedMesh(leafGeometry,lib.leaf,220),leafDummy=new THREE.Object3D();
+      for(let i=0;i<220;i++){
+        const x=this.originX+rng.next()*size,z=this.originZ+rng.next()*size;
+        leafDummy.position.set(x,.043,z);leafDummy.rotation.x=-Math.PI/2;leafDummy.rotation.z=rng.next()*Math.PI*2;
+        leafDummy.scale.set(.65+rng.next()*1.2,.6+rng.next(),1);leafDummy.updateMatrix();leaves.setMatrixAt(i,leafDummy.matrix);
+      }
+      leaves.instanceMatrix.needsUpdate=true;leaves.computeBoundingSphere();g.add(leaves);
+
+      const halfX=5.05,halfZ=4.25,doorHalf=.72;
+      const gableShape=new THREE.Shape();gableShape.moveTo(-halfX,0);gableShape.lineTo(halfX,0);gableShape.lineTo(0,1.95);gableShape.closePath();
+      const gableGeometry=new THREE.ShapeGeometry(gableShape);
+      let roofCount=0,porchLightCount=0;
+      for(const room of this.rooms){
+        const cx=this.originX+(room.x+.5)*cell,cz=this.originZ+(room.z+.5)*cell,yaw=room.yaw||0;
+        const wallHeight=room.twoStorey?4.25:3.2,roofRise=1.95,front=-halfZ;
+        const siding=lib["suburbSiding"+room.style],roof=lib["suburbRoof"+(room.style%3)];
+        const exitLot=this.exit?.kind==="suburb"&&this.exit.x===room.x&&this.exit.z===room.z;
+        addHouseBox("walls"+room.style,siding,cx,cz,yaw,-(halfX+doorHalf)/2,wallHeight/2,front,halfX-doorHalf,wallHeight,.18);
+        addHouseBox("walls"+room.style,siding,cx,cz,yaw,(halfX+doorHalf)/2,wallHeight/2,front,halfX-doorHalf,wallHeight,.18);
+        addHouseBox("walls"+room.style,siding,cx,cz,yaw,0,wallHeight-.17,front,doorHalf*2,.34,.18);
+        addHouseBox("walls"+room.style,siding,cx,cz,yaw,0,wallHeight/2,halfZ,halfX*2,wallHeight,.18);
+        addHouseBox("walls"+room.style,siding,cx,cz,yaw,-halfX,wallHeight/2,0,.18,wallHeight,halfZ*2);
+        addHouseBox("walls"+room.style,siding,cx,cz,yaw,halfX,wallHeight/2,0,.18,wallHeight,halfZ*2);
+        const frontPoint=worldPoint(cx,cz,0,front-.09,yaw),rearPoint=worldPoint(cx,cz,0,halfZ+.09,yaw);
+        addInstance("gableFront"+room.style,gableGeometry,siding,frontPoint.x,wallHeight,frontPoint.z,1,1,1,0,yaw+Math.PI,0);
+        addInstance("gableRear"+room.style,gableGeometry,siding,rearPoint.x,wallHeight,rearPoint.z,1,1,1,0,yaw,0);
+        const roofAngle=Math.atan2(roofRise,halfZ),roofDepth=Math.hypot(halfZ,roofRise);
+        const northRoof=worldPoint(cx,cz,0,-halfZ/2,yaw),southRoof=worldPoint(cx,cz,0,halfZ/2,yaw);
+        addInstance("roof"+(room.style%3),unitBox,roof,northRoof.x,wallHeight+roofRise/2,northRoof.z,halfX*2+.5,.18,roofDepth+.25,-roofAngle,yaw,0);
+        addInstance("roof"+(room.style%3),unitBox,roof,southRoof.x,wallHeight+roofRise/2,southRoof.z,halfX*2+.5,.18,roofDepth+.25,roofAngle,yaw,0);
+        roofCount+=2;
+        addHouseBox("doors",exitLot?lib.exitDoor:lib.suburbDoor,cx,cz,yaw,0,1.15,front-.12,1.18,2.3,.08);
+        addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,0,2.34,front-.16,1.34,.09,.13);
+        for(const wx of [-3.25,3.25]){
+          addHouseBox("windows",lib.suburbWindow,cx,cz,yaw,wx,2.0,front-.11,1.38,1.22,.08);
+          addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,wx,2.0,front-.18,1.52,.09,.09);
+          addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,wx,2.0,front-.18,.07,1.3,.09);
+          addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,wx,2.0,front-.19,1.38,.055,.09);
+        }
+        for(const side of [-1,1]){
+          const sideYaw=side>0?-Math.PI/2:Math.PI/2;
+          addHouseBox("windows",lib.suburbWindow,cx,cz,yaw,side*(halfX+.08),2.0,1.25,1.32,1.15,.08,0,sideYaw);
+          addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,side*(halfX+.13),2.0,1.25,1.45,1.28,.09,0,sideYaw);
+        }
+        if(room.twoStorey){
+          addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,0,3.0,front-.11,halfX*2,.12,.18);
+          for(const wx of [-2.8,2.8]){
+            addHouseBox("windows",lib.suburbWindow,cx,cz,yaw,wx,3.65,front-.12,1.12,.92,.08);
+            addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,wx,3.65,front-.18,1.24,1.04,.09);
+          }
+        }
+        addHouseBox("porches",lib.suburbDriveway,cx,cz,yaw,0,.12,front-1.25,3.7,.16,2.0);
+        addHouseBox("porchRoof"+(room.style%3),roof,cx,cz,yaw,0,wallHeight-.18,front-1.15,4.0,.14,1.85);
+        for(const px of [-1.6,1.6])addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,px,1.05,front-1.85,.12,2.0,.12);
+        addHouseBox("porches",lib.suburbDriveway,cx,cz,yaw,0,.06,front-2.6,2.35,.12,.68);
+        if(room.style%2===0){
+          addHouseBox("garages",lib.suburbGarage,cx,cz,yaw,3.05,1.2,front-.12,3.15,2.35,.1);
+          for(let panel=0;panel<4;panel++)addHouseBox("trim",lib.suburbTrim,cx,cz,yaw,3.05,.35+panel*.53,front-.19,3.05,.035,.04);
+        }
+        if(room.style===0||room.style===2){
+          addHouseBox("chimneys",lib.suburbSiding3,cx,cz,yaw,-3.7,wallHeight+.68,1.65,.82,1.36,.82);
+          addHouseBox("chimneyCaps",lib.suburbTrim,cx,cz,yaw,-3.7,wallHeight+1.38,1.65,.95,.12,.95);
+        }
+        addHouseBox("porches",lib.officeWood,cx,cz,yaw,-1.25,.55,1.1,1.55,.48,.7);
+        if(cycleHash(this.game.seed,this.cx*31+room.x,this.cz*37+room.z,0x91)<.2){
+          const p=worldPoint(cx,cz,1.0,front-.22,yaw);
+          addHouseBox("porchBulbs",lib.suburbLampBulb,cx,cz,yaw,1.0,2.45,front-.17,.3,.3,.14);
+          this.lightSources.push({position:new THREE.Vector3(p.x,2.5,p.z),color:0xffc17d,baseIntensity:3.1,intensity:3.1,distance:10,decay:2});
+          porchLightCount++;
+        }
+        const segment=(x1,z1,x2,z2)=>{
+          const p1=worldPoint(cx,cz,x1,z1,yaw),p2=worldPoint(cx,cz,x2,z2,yaw);
+          this.collisionSegments.push({x1:p1.x,z1:p1.z,x2:p2.x,z2:p2.z});
+        };
+        segment(-halfX,front,-doorHalf,front);segment(doorHalf,front,halfX,front);
+        segment(halfX,front,halfX,halfZ);segment(halfX,halfZ,-halfX,halfZ);segment(-halfX,halfZ,-halfX,front);
+      }
+      for(const [key,batch] of batches){
+        const mesh=new THREE.InstancedMesh(tileGeometryUV(batch.geometry,batch.material),batch.material,batch.matrices.length);
+        mesh.name="level9_"+key;mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+        batch.matrices.forEach((matrix,index)=>mesh.setMatrixAt(index,matrix));
+        mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.userData.level9Batch=key;g.add(mesh);
+      }
+
+      const treeCount=20,treePositions=[];
+      for(let i=0;i<treeCount;i++){
+        const side=i%4,t=(Math.floor(i/4)+1)/6;
+        const x=side===0||side===1?this.originX+size*t:this.originX+(side===2?9:size-9);
+        const z=side===2||side===3?this.originZ+size*t:this.originZ+(side===0?9:size-9);
+        treePositions.push({x,z,scale:.8+rng.next()*.55});
+      }
+      const trunkGeometry=new THREE.CylinderGeometry(.17,.29,6.2,7);
+      const trunks=new THREE.InstancedMesh(trunkGeometry,lib.treeBark,treeCount),treeDummy=new THREE.Object3D();
+      const canopyGeometry=new THREE.DodecahedronGeometry(1,1);
+      const canopies=[0,1,2].map(()=>new THREE.InstancedMesh(canopyGeometry,lib.treeLeaves,treeCount));
+      for(let i=0;i<treeCount;i++){
+        const tree=treePositions[i],scale=tree.scale;
+        treeDummy.position.set(tree.x,3.1,tree.z);treeDummy.scale.set(scale,scale,scale);treeDummy.rotation.y=rng.next()*Math.PI;treeDummy.updateMatrix();trunks.setMatrixAt(i,treeDummy.matrix);
+        const layers=[
+          [tree.x,5.9,tree.z,2.05*scale,2.0*scale,1.95*scale],
+          [tree.x-.75*scale,4.65,tree.z+.38*scale,1.78*scale,1.65*scale,1.9*scale],
+          [tree.x+.82*scale,4.45,tree.z-.48*scale,1.65*scale,1.55*scale,1.72*scale]
+        ];
+        for(let layer=0;layer<3;layer++){
+          const [x,y,z,sx,sy,sz]=layers[layer];
+          treeDummy.position.set(x,y,z);treeDummy.scale.set(sx,sy,sz);treeDummy.rotation.set(.1,rng.next()*Math.PI,.12);
+          treeDummy.updateMatrix();canopies[layer].setMatrixAt(i,treeDummy.matrix);
+        }
+        addRectCollision(tree.x,tree.z,.24*scale);
+      }
+      trunks.instanceMatrix.needsUpdate=true;trunks.computeBoundingSphere();g.add(trunks);
+      for(const canopy of canopies){canopy.instanceMatrix.needsUpdate=true;canopy.computeBoundingSphere();g.add(canopy)}
+
+      const shrubCount=42,shrubGeometry=new THREE.ConeGeometry(.55,1.05,6),shrubs=new THREE.InstancedMesh(shrubGeometry,lib.treeLeaves,shrubCount),shrubDummy=new THREE.Object3D();
+      for(let i=0;i<shrubCount;i++){
+        const room=this.rooms[i%this.rooms.length],hx=this.originX+(room.x+.5)*cell,hz=this.originZ+(room.z+.5)*cell;
+        const angle=rng.next()*Math.PI*2,dist=8.5+rng.next()*3.2;
+        shrubDummy.position.set(hx+Math.cos(angle)*dist,.48,hz+Math.sin(angle)*dist);
+        shrubDummy.scale.set(.8+rng.next(),.7+rng.next()*.7,.8+rng.next());shrubDummy.rotation.y=rng.next()*Math.PI*2;
+        shrubDummy.updateMatrix();shrubs.setMatrixAt(i,shrubDummy.matrix);
+      }
+      shrubs.instanceMatrix.needsUpdate=true;shrubs.computeBoundingSphere();g.add(shrubs);
+
+      const lampSlots=[];
+      for(const along of [-112,-42,42,112])for(const side of [-1,1]){
+        lampSlots.push({x:centerX+along,z:centerZ+side*7.8,axis:"horizontal"});
+        lampSlots.push({x:centerX+side*7.8,z:centerZ+along,axis:"vertical"});
+      }
+      const poleGeometry=new THREE.CylinderGeometry(.055,.085,5.65,8);
+      const armGeometry=new THREE.BoxGeometry(.92,.075,.075),headGeometry=new THREE.BoxGeometry(.62,.15,.32),bulbGeometry=new THREE.SphereGeometry(.13,10,8);
+      const poles=new THREE.InstancedMesh(poleGeometry,lib.metal,lampSlots.length),arms=new THREE.InstancedMesh(armGeometry,lib.metal,lampSlots.length),heads=new THREE.InstancedMesh(headGeometry,lib.metal,lampSlots.length);
+      const litBulbs=new THREE.InstancedMesh(bulbGeometry,lib.suburbLampBulb,lampSlots.length),deadBulbs=new THREE.InstancedMesh(bulbGeometry,lib.dark,lampSlots.length);
+      let litCount=0,deadCount=0;
+      for(let i=0;i<lampSlots.length;i++){
+        const slot=lampSlots[i],horizontal=slot.axis==="horizontal";
+        const armX=slot.x+(horizontal?.38:0),armZ=slot.z+(horizontal?0:.38),armYaw=horizontal?0:Math.PI/2;
+        treeDummy.position.set(slot.x,2.825,slot.z);treeDummy.scale.set(1,1,1);treeDummy.rotation.set(0,0,0);treeDummy.updateMatrix();poles.setMatrixAt(i,treeDummy.matrix);
+        treeDummy.position.set(armX,5.25,armZ);treeDummy.rotation.set(0,armYaw,0);treeDummy.updateMatrix();arms.setMatrixAt(i,treeDummy.matrix);
+        heads.setMatrixAt(i,treeDummy.matrix);
+        const working=cycleHash(this.game.seed,this.cx*47+i,this.cz*59+i,0x9a)<.36;
+        treeDummy.position.set(armX,5.08,armZ);treeDummy.rotation.set(0,0,0);treeDummy.updateMatrix();
+        if(working){
+          litBulbs.setMatrixAt(litCount++,treeDummy.matrix);
+          const cool=i%3===0,color=cool?0xb2c7b4:0xffba72,intensity=cool?5.8:7.0;
+          this.lightSources.push({position:new THREE.Vector3(armX,5.05,armZ),color,baseIntensity:intensity,intensity,distance:25,decay:2});
+        }else deadBulbs.setMatrixAt(deadCount++,treeDummy.matrix);
+        addRectCollision(slot.x,slot.z,.12);
+      }
+      poles.instanceMatrix.needsUpdate=true;arms.instanceMatrix.needsUpdate=true;heads.instanceMatrix.needsUpdate=true;
+      litBulbs.count=litCount;deadBulbs.count=deadCount;
+      litBulbs.instanceMatrix.needsUpdate=true;deadBulbs.instanceMatrix.needsUpdate=true;
+      for(const mesh of [poles,arms,heads,litBulbs,deadBulbs]){mesh.computeBoundingSphere();g.add(mesh)}
+
+      const drainGeometry=new THREE.BoxGeometry(.9,.035,.35),drains=new THREE.InstancedMesh(drainGeometry,lib.metal,8),drainDummy=new THREE.Object3D();
+      for(let i=0;i<8;i++){
+        const horizontal=i%2===0,t=(Math.floor(i/2)+1)/5;
+        drainDummy.position.set(horizontal?this.originX+size*t:centerX+7.7,.055,horizontal?centerZ+7.7:this.originZ+size*t);
+        drainDummy.rotation.y=horizontal?0:Math.PI/2;drainDummy.updateMatrix();drains.setMatrixAt(i,drainDummy.matrix);
+      }
+      drains.instanceMatrix.needsUpdate=true;drains.computeBoundingSphere();g.add(drains);
+      g.userData.level9HouseCount=this.rooms.length;
+      g.userData.level9GabledRoofCount=roofCount;
+      g.userData.level9StreetlightCount=lampSlots.length;
+      g.userData.level9WorkingStreetlightCount=litCount;
+      g.userData.level9TreeCount=treeCount;
+      g.userData.level9PuddleCount=18;
+      g.userData.level9PorchLightCount=porchLightCount;
     }else if(level.id==="10"){
       const rng=new RNG(this.seedKey()^0x10c0);
       const stalkGeometry=new THREE.CylinderGeometry(.009,.025,1.45,5,3);
@@ -3053,7 +3192,10 @@ class WorldStreamer{
       this.library.floor.color.setHex(0xffffff);this.library.floor.roughness=.96;this.library.floor.metalness=.04;
       this.library.concrete.color.setHex(0xffffff);this.library.concrete.roughness=.97;
     }else if(this.game.level.id==="9"){
-      this.library.floor.color.setHex(0x202527);this.library.floor.roughness=.88;this.library.floor.metalness=.03;
+      this.library.floor.color.setHex(0x26332c);this.library.floor.roughness=.94;this.library.floor.metalness=0;
+      this.library.asphalt.color.setHex(0x252c2a);this.library.asphalt.roughness=.62;
+      this.library.wetAsphalt.color.setHex(0x111b19);this.library.wetAsphalt.roughness=.15;
+      this.library.lawn.color.setHex(0x33412f);this.library.sidewalk.color.setHex(0x777d75);
     }else if(this.game.level.id==="10"){
       this.library.floor.color.setHex(0x8a7e4a);this.library.floor.roughness=.98;this.library.floor.metalness=0;
     }else if(this.game.level.id==="5"){
@@ -4817,13 +4959,13 @@ export class BackroomsGame{
     this.baseLevelFogColor=this.level.id==="7"?new THREE.Color(0x8bc3e8):new THREE.Color(this.level.theme.fog??0x000000);
     this.baseLevelFogDensity=this.level.id==="7"?.00042:(this.level.fogDensity??(this.level.id==="37"?.0012:.038));
     this.waterDepthBlend=0;this.totalBlackoutEnvironmentFlicker=1;
-    this.ambient.color.setHex(this.level.theme.ambient);this.ambient.groundColor.setHex(this.level.id==="10"?0x9a9678:this.level.id==="7"?0x8ab0c0:this.level.id==="4"?0x7d898b:this.level.id==="37"?0xb8c8c4:0x080704);this.ambient.intensity=this.level.id==="7"||this.level.id==="10"?Math.max(this.level.ambientIntensity??.85,1.05):this.level.id==="37"?Math.max(this.level.ambientIntensity??.9,.95):(this.level.ambientIntensity??(this.level.id==="1"?.026:this.level.id==="0"?.044:.052));
+    this.ambient.color.setHex(this.level.theme.ambient);this.ambient.groundColor.setHex(this.level.id==="10"?0x9a9678:this.level.id==="7"?0x8ab0c0:this.level.id==="4"?0x7d898b:this.level.id==="37"?0xb8c8c4:this.level.id==="9"?0x17251d:0x080704);this.ambient.intensity=this.level.id==="7"||this.level.id==="10"?Math.max(this.level.ambientIntensity??.85,1.05):this.level.id==="37"?Math.max(this.level.ambientIntensity??.9,.95):(this.level.ambientIntensity??(this.level.id==="1"?.026:this.level.id==="0"?.044:.052));
     const openSky=["9","10"].includes(this.level.id);
     // Level 7 uses a controlled blue gradient sky; the Preetham dome and
     // nearly-white cloud sheet were washing the horizon out to white.
     this.sky.visible=openSky;
     this.oceanSky.visible=this.level.id==="7";
-    this.cloudLayer.visible=this.level.id==="7"||openSky;
+    this.cloudLayer.visible=this.level.id==="7"||this.level.id==="10";
     this.scene.background=new THREE.Color(this.level.id==="7"?0x8bc3e8:this.level.id==="10"?0xc3d2de:this.level.id==="37"?0xd8e8e4:(this.level.theme.fog??0x000000));
     this.cloudLayer.material.uniforms.coverage.value=this.level.id==="7"?.62:this.level.id==="10"?.43:.63;
     this.cloudLayer.material.uniforms.opacity.value=this.level.id==="7"?.21:this.level.id==="10"?.48:.42;
@@ -4833,9 +4975,9 @@ export class BackroomsGame{
       sky.zenith.value.setHex(0x347fbd);sky.horizon.value.setHex(0x9ac8e8);sky.sunColor.value.setHex(0xffedcf);
     }
     const skyUniforms=this.sky.material.uniforms;
-    skyUniforms.turbidity.value=this.level.id==="10"?8.5:this.level.id==="9"?11:4.2;
-    skyUniforms.rayleigh.value=this.level.id==="10"?1.35:this.level.id==="9"?.22:2.6;
-    skyUniforms.mieCoefficient.value=this.level.id==="10"?.009:this.level.id==="9"?.012:.0045;
+    skyUniforms.turbidity.value=this.level.id==="10"?8.5:this.level.id==="9"?7.5:4.2;
+    skyUniforms.rayleigh.value=this.level.id==="10"?1.35:this.level.id==="9"?.34:2.6;
+    skyUniforms.mieCoefficient.value=this.level.id==="10"?.009:this.level.id==="9"?.008:.0045;
     skyUniforms.mieDirectionalG.value=this.level.id==="10"?.78:.76;
     const sunY=this.level.id==="9"?-.18:this.level.id==="10"?.48:.68;
     skyUniforms.sunPosition.value.set(-.32,sunY,-.74).normalize();

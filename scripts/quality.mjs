@@ -410,6 +410,11 @@ async function checkLevelEnvironment(){
   if(!assets.includes('wheat:new THREE.MeshStandardMaterial({color:0xffffff'))fail("Wheat material must allow per-instance natural straw variation");
   if(!game.includes('this.sky.visible=openSky')||!game.includes('const sunY=this.level.id==="9"?-.18:this.level.id==="10"?.48:.68'))fail("Outdoor sky must keep the day levels on the physical sky and leave Level 9 nocturnal");
   if(!game.includes('this.daylight.intensity=this.level.id==="10"?1.55'))fail("Level 10 must have direct daylight illumination");
+  if(LEVELS["9"].ambientIntensity<.28||LEVELS["9"].fogDensity<.003||LEVELS["9"].fogDensity>.008)fail("Level 9 needs readable midnight ambience with distant fog");
+  for(const token of ["level9HouseCount=this.rooms.length","level9GabledRoofCount=roofCount","level9WorkingStreetlightCount=litCount","level9TreeCount=treeCount","level9PuddleCount=18","this.cloudLayer.visible=this.level.id===\"7\"||this.level.id===\"10\"","const gableGeometry=new THREE.ShapeGeometry(gableShape)"]){
+    if(!game.includes(token))fail("Level 9 residential houses, gables, streetlights, foliage or open night sky are incomplete: "+token);
+  }
+  if(!game.includes('const openSky=["9","10"].includes(this.level.id)')||!game.includes('const LEVELS_WITHOUT_GLOBAL_CEILING=new Set(["4","6","7","9","10"])'))fail("Level 9 must preserve its outdoor sky and hidden global ceiling");
 }
 
 async function checkGameplayPhysicsAndRendering(){
@@ -457,7 +462,7 @@ async function checkStartupAndLevelPresentation(){
   if(!css.includes(".intro-ready .intro-audio-page")||!css.includes("animation:intro-audio-sequence 1s ease 15.25s forwards"))fail("Intro audio gate timeline is missing");
   if(css.includes(".intro-screen,.intro-page,.brand-logo,.movie-title,.movie-present,.audio-gate{\n    animation-duration:.01ms"))fail("Reduced-motion CSS must not collapse the intro into a near-instant flash");
   if(!main.includes("if(event.persisted)window.location.reload()"))fail("Back-forward cache restoration must start a fresh intro timeline");
-  if(!sw.includes("backrooms-assets-v73"))fail("Service-worker cache version must change when startup and scene bundles change");
+  if(!sw.includes("backrooms-assets-v74"))fail("Service-worker cache version must change when startup and scene bundles change");
   for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
     if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }
