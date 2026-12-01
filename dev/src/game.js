@@ -107,7 +107,7 @@ const VHSShader={
 const CELLS=16;
 const BASE_RADIUS=1;
 const MAX_DT=.05;
-const LEVELS_WITHOUT_GLOBAL_CEILING=new Set(["4","6","7","9","10"]);
+const LEVELS_WITHOUT_GLOBAL_CEILING=new Set(["4","6","7","8","9","10"]);
 const QUERY_PARAMS=new URLSearchParams(location.search);
 function queryFlag(name){
   if(!QUERY_PARAMS.has(name))return false;
@@ -1143,7 +1143,10 @@ class Chunk{
         }
       };
       const addGate=(x,z,alongX=true)=>{
-        const length=3.9,depth=.18,half=length/2;
+        // The main circulation spine is a full-width service corridor. A
+        // narrow 3.9 m prop left open easy walk-around gaps at both ends.
+        // Span the corridor, including the player collision radius, instead.
+        const length=Math.max(3.9,size*.42-.65),depth=.18,half=length/2;
         const gate=new THREE.Group();
         gate.position.set(x,0,z);
         if(!alongX)gate.rotation.y=Math.PI/2;
@@ -1151,15 +1154,22 @@ class Chunk{
           const post=box(gate,new THREE.BoxGeometry(.17,2.85,.17),lib.rustMetal,side*half,1.425,0);
           post.userData.level3GatePart=true;
         }
-        for(let i=0;i<9;i++){
-          const bar=box(gate,new THREE.BoxGeometry(.075,2.55,.075),lib.metal,-half+.48+i*.49,1.34,0);
-          bar.userData.level3GatePart=true;
+        const barCount=Math.ceil((length-.2)/.42);
+        const bars=new THREE.InstancedMesh(new THREE.BoxGeometry(.095,2.55,.075),lib.metal,barCount);
+        const barDummy=new THREE.Object3D();
+        for(let i=0;i<barCount;i++){
+          const barX=-half+.1+(length-.2)*(i+.5)/barCount;
+          barDummy.position.set(barX,1.34,0);barDummy.updateMatrix();bars.setMatrixAt(i,barDummy.matrix);
         }
+        bars.instanceMatrix.needsUpdate=true;bars.computeBoundingSphere();
+        bars.userData.level3GateBars=true;gate.add(bars);
         for(const y of [.42,1.32,2.28]){
           const cross=box(gate,new THREE.BoxGeometry(length,.12,.12),lib.rustMetal,0,y,0);
           cross.userData.level3GatePart=true;
         }
         gate.userData.isLevel3BarredGate=true;
+        gate.userData.clearanceLength=length;
+        gate.userData.clearanceGap=.325;
         gate.userData.roomType="blocked-utility-passage";
         g.add(gate);
         if(alongX)this.collisionSegments.push({x1:x-half,z1:z,x2:x+half,z2:z});
@@ -1846,20 +1856,39 @@ class Chunk{
     }else if(level.id==="8"){
       // Cave systems: denser floor rock + ceiling spikes + ground stalagmites
       const rng=new RNG(this.seedKey()^0x8ca7e);
-      const boulders=new THREE.InstancedMesh(tileGeometryUV(new THREE.BoxGeometry(1,1,1),lib.concrete),lib.concrete,28),rockDummy=new THREE.Object3D();
-      for(let i=0;i<28;i++){
+      const centerX=this.originX+size*.5,centerZ=this.originZ+size*.5,roofBase=7.65;
+      const ceilingAt=(x,z)=>roofBase+.62*Math.sin(x*.035)+.44*Math.cos(z*.027)+.25*Math.sin((x+z)*.019);
+      const roofGeometry=new THREE.PlaneGeometry(size,size,24,24),roofPositions=roofGeometry.attributes.position;
+      let roofMinY=Infinity,roofMaxY=-Infinity;
+      for(let i=0;i<roofPositions.count;i++){
+        const x=centerX+roofPositions.getX(i),z=centerZ+roofPositions.getY(i),y=ceilingAt(x,z);
+        roofPositions.setZ(i,roofBase-y);roofMinY=Math.min(roofMinY,y);roofMaxY=Math.max(roofMaxY,y);
+      }
+      roofGeometry.computeVertexNormals();
+      const caveRoof=new THREE.Mesh(tileGeometryUV(roofGeometry,lib.concrete),lib.concrete);
+      caveRoof.rotation.x=Math.PI/2;caveRoof.position.set(centerX,roofBase,centerZ);
+      caveRoof.userData.isLevel8NaturalCeiling=true;g.add(caveRoof);
+      const caveRockGeometry=new THREE.DodecahedronGeometry(1,1),rockPositions=caveRockGeometry.attributes.position;
+      for(let i=0;i<rockPositions.count;i++){
+        const x=rockPositions.getX(i),y=rockPositions.getY(i),z=rockPositions.getZ(i);
+        const wobble=.86+.10*Math.sin(i*12.9898+1.7)+.055*Math.cos(i*5.317+2.4);
+        rockPositions.setXYZ(i,x*wobble,y*wobble,z*wobble);
+      }
+      caveRockGeometry.computeVertexNormals();
+      const boulderCount=44,boulders=new THREE.InstancedMesh(tileGeometryUV(caveRockGeometry.clone(),lib.concrete),lib.concrete,boulderCount),rockDummy=new THREE.Object3D();
+      for(let i=0;i<boulderCount;i++){
         const x=this.originX+1+rng.next()*(size-2),z=this.originZ+1+rng.next()*(size-2),radius=.4+rng.next()*1.25;
         rockDummy.position.set(x,radius*.48,z);rockDummy.scale.set(radius*1.25,radius*.7,radius*.95);rockDummy.rotation.set(rng.next()*.4,rng.next()*Math.PI,rng.next()*.3);rockDummy.updateMatrix();boulders.setMatrixAt(i,rockDummy.matrix);
         if(radius>1.0){const hx=radius*1.05,hz=radius*.8;this.collisionSegments.push({x1:x-hx,z1:z-hz,x2:x+hx,z2:z-hz},{x1:x+hx,z1:z-hz,x2:x+hx,z2:z+hz},{x1:x+hx,z1:z+hz,x2:x-hx,z2:z+hz},{x1:x-hx,z1:z+hz,x2:x-hx,z2:z-hz})}
       }
-      const spikes=new THREE.InstancedMesh(tileGeometryUV(new THREE.ConeGeometry(.4,1,7),lib.concrete),lib.concrete,14),spikeDummy=new THREE.Object3D();
-      for(let i=0;i<14;i++){
-        const x=this.originX+1.5+rng.next()*(size-3),z=this.originZ+1.5+rng.next()*(size-3),length=1+rng.next()*2.4;
-        spikeDummy.position.set(x,level.wallHeight-length/2,z);spikeDummy.rotation.x=Math.PI;spikeDummy.scale.set(1,length,1);spikeDummy.updateMatrix();spikes.setMatrixAt(i,spikeDummy.matrix);
+      const spikeCount=24,spikes=new THREE.InstancedMesh(tileGeometryUV(new THREE.ConeGeometry(.4,1,7),lib.concrete),lib.concrete,spikeCount),spikeDummy=new THREE.Object3D();
+      for(let i=0;i<spikeCount;i++){
+        const x=this.originX+1.5+rng.next()*(size-3),z=this.originZ+1.5+rng.next()*(size-3),length=1.2+rng.next()*2.8,roofY=ceilingAt(x,z);
+        spikeDummy.position.set(x,roofY-length/2,z);spikeDummy.rotation.x=Math.PI;spikeDummy.scale.set(.85+rng.next()*.45,length,.85+rng.next()*.45);spikeDummy.updateMatrix();spikes.setMatrixAt(i,spikeDummy.matrix);
       }
       // Floor stalagmites
-      const stags=new THREE.InstancedMesh(tileGeometryUV(new THREE.ConeGeometry(.28,1,6),lib.concrete),lib.concrete,12),stagDummy=new THREE.Object3D();
-      for(let i=0;i<12;i++){
+      const stagCount=28,stags=new THREE.InstancedMesh(tileGeometryUV(new THREE.ConeGeometry(.28,1,6),lib.concrete),lib.concrete,stagCount),stagDummy=new THREE.Object3D();
+      for(let i=0;i<stagCount;i++){
         const x=this.originX+2+rng.next()*(size-4),z=this.originZ+2+rng.next()*(size-4),h=.6+rng.next()*1.4;
         stagDummy.position.set(x,h/2,z);stagDummy.rotation.set(0,rng.next()*Math.PI,0);stagDummy.scale.set(.8+rng.next()*.5,h, .8+rng.next()*.5);stagDummy.updateMatrix();stags.setMatrixAt(i,stagDummy.matrix);
       }
@@ -1896,7 +1925,7 @@ class Chunk{
         [this.originX+size*.82,this.originZ+size*.34],
         [this.originX+size*.97,this.originZ+size*.34]
       ];
-      const wallGeometry=tileGeometryUV(new THREE.BoxGeometry(1,1,1),lib.concrete),wallInstances=new THREE.InstancedMesh(wallGeometry,lib.concrete,120);
+      const wallGeometry=tileGeometryUV(caveRockGeometry.clone(),lib.concrete),wallInstances=new THREE.InstancedMesh(wallGeometry,lib.concrete,160);
       const wallDummy=new THREE.Object3D();let wallIndex=0;
       for(let segment=0;segment<road.length-1;segment++){
         const [ax,az]=road[segment],[bx,bz]=road[segment+1],dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
@@ -1914,6 +1943,13 @@ class Chunk{
         }
       }
       wallInstances.count=wallIndex;wallInstances.instanceMatrix.needsUpdate=true;g.add(wallInstances);
+      g.userData.level8RoofCount=1;
+      g.userData.level8RoofMinY=roofMinY;
+      g.userData.level8RoofMaxY=roofMaxY;
+      g.userData.level8CeilingSpikeCount=spikeCount;
+      g.userData.level8BoulderCount=boulderCount;
+      g.userData.level8StalagmiteCount=stagCount;
+      g.userData.level8RockBankCount=wallIndex;
       for(let i=0;i<3;i++){
         const [x,z]=road[1+i*2],sign=new THREE.Group();sign.position.set(x,0,z);
         const post=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(.055,.075,2.1,8),lib.rustMetal),lib.rustMetal);post.position.y=1.05;sign.add(post);
