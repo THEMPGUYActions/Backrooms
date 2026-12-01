@@ -470,6 +470,8 @@ async function checkStartupAndLevelPresentation(){
   if(game.includes("this.flash.intensity=0;")||game.includes("this.flashFill.intensity=0;"))fail("Blackout must not override the player-owned flashlight spotlights");
   if(!game.includes("this.game.flash.intensity=this.flashlight")||!game.includes("this.game.flashFill.intensity=this.flashlight"))fail("Player flashlight spotlights must remain controlled by Player.update");
   if(game.includes("material.color.setRGB(0,0,0)"))fail("Blackout must preserve material albedo so the player flashlight can illuminate geometry");
+  if(!game.includes("const collisionSubsteps=Math.max(1,Math.ceil(Math.hypot(stepX,stepZ)/.18))")||!game.includes("this.collisionProbe.set(proposedX,this.position.y,proposedZ)"))fail("Player movement must resolve swept collision substeps, not only the final frame position");
+  if(!game.includes("if(run)this.stamina=Math.max(0,this.stamina-dt*15);else this.stamina=Math.min(100,this.stamina+dt*9);"))fail("Sprint drain and stamina regeneration must remain mutually exclusive");
   for(const token of ["this.waterRegions=[]","waterRegionAt(x,z)","backrooms-level37-pool-water-v1","poolWaterSurfaceHeight","minX:poolMinX+.2","swimmable:true,type:\"deep-pool\"","this.floorSurface.visible=false","this.updateTotalBlackoutEnvironment()","this.oceanSky.visible=this.level.id===\"7\""]){
     if(!game.includes(token))fail("Poolrooms/deep-water/environment-flicker implementation missing: "+token);
   }

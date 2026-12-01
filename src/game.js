@@ -3954,7 +3954,7 @@ class WorldStreamer{
 
 class Player{
   constructor(game){
-    this.game=game;this.position=new THREE.Vector3(0,1.72,0);this.velocity=new THREE.Vector3();this.verticalVelocity=0;this.yaw=0;this.pitch=0;
+    this.game=game;this.position=new THREE.Vector3(0,1.72,0);this.velocity=new THREE.Vector3();this.collisionProbe=new THREE.Vector3();this.verticalVelocity=0;this.yaw=0;this.pitch=0;
     this.health=100;this.stamina=100;this.hydration=100;this.sanity=100;
     this.flashlight=true;this.flashBattery=100;
     this.eyeY=1.72;this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=62;this.flashWarmup=1.15;this.redFlashBoost=1;this.inOcean=false;this.parkingFloor=0;
@@ -3999,12 +3999,20 @@ class Player{
     this.velocity.x+=(targetX-this.velocity.x)*blend;
     this.velocity.z+=(targetZ-this.velocity.z)*blend;
     const oldX=this.position.x,oldZ=this.position.z;
-    const proposedX=this.position.x+this.velocity.x*dt;
-    const proposedZ=this.position.z+this.velocity.z*dt;
-    const col=this.game.world.collision(new THREE.Vector3(proposedX,this.position.y,proposedZ),.34);
-    if(Math.abs(col.x-proposedX)>.001)this.velocity.x=0;
-    if(Math.abs(col.z-proposedZ)>.001)this.velocity.z=0;
-    this.position.x=col.x;this.position.z=col.z;
+    let stepX=this.velocity.x*dt,stepZ=this.velocity.z*dt;
+    // Resolve the swept path, not just the final point. The main loop clamps
+    // dt to 50 ms, but a fast sprint can still travel farther than a thin
+    // barrier's collision radius in one update.
+    const collisionSubsteps=Math.max(1,Math.ceil(Math.hypot(stepX,stepZ)/.18));
+    for(let step=0;step<collisionSubsteps;step++){
+      const proposedX=this.position.x+stepX/collisionSubsteps;
+      const proposedZ=this.position.z+stepZ/collisionSubsteps;
+      this.collisionProbe.set(proposedX,this.position.y,proposedZ);
+      const col=this.game.world.collision(this.collisionProbe,.34);
+      if(Math.abs(col.x-proposedX)>.001){this.velocity.x=0;stepX=0}
+      if(Math.abs(col.z-proposedZ)>.001){this.velocity.z=0;stepZ=0}
+      this.position.x=col.x;this.position.z=col.z;
+    }
 
     const nowInOcean=this.game.level.id==="7"&&(Math.abs(this.position.x)>4.5||this.position.z>4.5||this.position.z< -4.5);
     const poolRegion=this.game.level.id==="37"?this.game.world.waterRegionAt(this.position.x,this.position.z):null;
