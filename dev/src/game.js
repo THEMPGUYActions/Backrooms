@@ -2033,10 +2033,20 @@ class Chunk{
       }
       caveRockGeometry.computeVertexNormals();
       const boulderCount=44,boulders=new THREE.InstancedMesh(tileGeometryUV(caveRockGeometry.clone(),lib.concrete),lib.concrete,boulderCount),rockDummy=new THREE.Object3D();
+      let rockCollisionCount=0,stalagmiteCollisionCount=0;
       for(let i=0;i<boulderCount;i++){
         const x=this.originX+1+rng.next()*(size-2),z=this.originZ+1+rng.next()*(size-2),radius=.4+rng.next()*1.25;
         rockDummy.position.set(x,radius*.48,z);rockDummy.scale.set(radius*1.25,radius*.7,radius*.95);rockDummy.rotation.set(rng.next()*.4,rng.next()*Math.PI,rng.next()*.3);rockDummy.updateMatrix();boulders.setMatrixAt(i,rockDummy.matrix);
-        if(radius>1.0){const hx=radius*1.05,hz=radius*.8;this.collisionSegments.push({x1:x-hx,z1:z-hz,x2:x+hx,z2:z-hz},{x1:x+hx,z1:z-hz,x2:x+hx,z2:z+hz},{x1:x+hx,z1:z+hz,x2:x-hx,z2:z+hz},{x1:x-hx,z1:z+hz,x2:x-hx,z2:z-hz})}
+        if(radius>.72){
+          const hx=radius*1.05,hz=radius*.8;
+          this.collisionSegments.push(
+            {x1:x-hx,z1:z-hz,x2:x+hx,z2:z-hz},
+            {x1:x+hx,z1:z-hz,x2:x+hx,z2:z+hz},
+            {x1:x+hx,z1:z+hz,x2:x-hx,z2:z+hz},
+            {x1:x-hx,z1:z+hz,x2:x-hx,z2:z-hz}
+          );
+          rockCollisionCount++;
+        }
       }
       const spikeCount=24,spikes=new THREE.InstancedMesh(tileGeometryUV(new THREE.ConeGeometry(.4,1,7),lib.concrete),lib.concrete,spikeCount),spikeDummy=new THREE.Object3D();
       for(let i=0;i<spikeCount;i++){
@@ -2046,24 +2056,34 @@ class Chunk{
       // Floor stalagmites
       const stagCount=28,stags=new THREE.InstancedMesh(tileGeometryUV(new THREE.ConeGeometry(.28,1,6),lib.concrete),lib.concrete,stagCount),stagDummy=new THREE.Object3D();
       for(let i=0;i<stagCount;i++){
-        const x=this.originX+2+rng.next()*(size-4),z=this.originZ+2+rng.next()*(size-4),h=.6+rng.next()*1.4;
-        stagDummy.position.set(x,h/2,z);stagDummy.rotation.set(0,rng.next()*Math.PI,0);stagDummy.scale.set(.8+rng.next()*.5,h, .8+rng.next()*.5);stagDummy.updateMatrix();stags.setMatrixAt(i,stagDummy.matrix);
+        const x=this.originX+2+rng.next()*(size-4),z=this.originZ+2+rng.next()*(size-4),h=.6+rng.next()*1.4,sx=.8+rng.next()*.5,sz=.8+rng.next()*.5;
+        stagDummy.position.set(x,h/2,z);stagDummy.rotation.set(0,rng.next()*Math.PI,0);stagDummy.scale.set(sx,h,sz);stagDummy.updateMatrix();stags.setMatrixAt(i,stagDummy.matrix);
+        const halfX=.29*sx,halfZ=.29*sz;
+        this.collisionSegments.push(
+          {x1:x-halfX,z1:z-halfZ,x2:x+halfX,z2:z-halfZ},
+          {x1:x+halfX,z1:z-halfZ,x2:x+halfX,z2:z+halfZ},
+          {x1:x+halfX,z1:z+halfZ,x2:x-halfX,z2:z+halfZ},
+          {x1:x-halfX,z1:z+halfZ,x2:x-halfX,z2:z-halfZ}
+        );
+        stalagmiteCollisionCount++;
       }
       boulders.instanceMatrix.needsUpdate=true;spikes.instanceMatrix.needsUpdate=true;stags.instanceMatrix.needsUpdate=true;g.add(boulders,spikes,stags);
       // Cold pools and M.E.G. 9th Road markers give the karst network a
       // recognizable route through its natural chambers.
       for(let i=0;i<5;i++){
-        const px=this.originX+size*(.15+rng.next()*.7),pz=this.originZ+size*(.15+rng.next()*.7);
+        const px=this.originX+size*(.15+rng.next()*.7),pz=this.originZ+size*(.15+rng.next()*.7),poolRadius=1.6+rng.next()*2.4;
         const waterMat=lib.water.clone();
         waterMat.color.setHex(0x1a3840);
         waterMat.opacity=.82;
         waterMat.roughness=.08;
         waterMat.emissive.setHex(0x0a1820);
         waterMat.emissiveIntensity=.08;
-        const pool=new THREE.Mesh(new THREE.CircleGeometry(1.6+rng.next()*2.4,24),waterMat);
+        const pool=new THREE.Mesh(new THREE.CircleGeometry(poolRadius,28),waterMat);
         pool.rotation.x=-Math.PI/2;pool.position.set(px,.022,pz);pool.renderOrder=1;g.add(pool);
-        // Damp rock rim around the pool
-        box(g,new THREE.BoxGeometry(3.2+rng.next()*1.5,.12,3.2+rng.next()*1.5),lib.concrete,px,.04,pz);
+        // A true annular rim leaves the water opening visible instead of
+        // covering it with the old solid rectangular rock slab.
+        const rim=new THREE.Mesh(tileGeometryUV(new THREE.RingGeometry(poolRadius+.04,poolRadius+.62,28),lib.concrete),lib.concrete);
+        rim.rotation.x=-Math.PI/2;rim.position.set(px,.028,pz);rim.renderOrder=2;g.add(rim);
       }
       // Wet floor seepage patches along the 9th Road
       for(let i=0;i<8;i++){
@@ -2106,6 +2126,10 @@ class Chunk{
       g.userData.level8CeilingSpikeCount=spikeCount;
       g.userData.level8BoulderCount=boulderCount;
       g.userData.level8StalagmiteCount=stagCount;
+      g.userData.level8RockCollisionCount=rockCollisionCount;
+      g.userData.level8StalagmiteCollisionCount=stalagmiteCollisionCount;
+      g.userData.level8PoolCount=5;
+      g.userData.level8PoolRimStyle="annular";
       g.userData.level8RockBankCount=wallIndex;
       for(let i=0;i<3;i++){
         const [x,z]=road[1+i*2],sign=new THREE.Group();sign.position.set(x,0,z);
