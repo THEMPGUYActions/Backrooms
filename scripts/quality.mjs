@@ -464,7 +464,9 @@ async function checkStartupAndLevelPresentation(){
   if(!css.includes(".intro-ready .intro-audio-page")||!css.includes("animation:intro-audio-sequence 1s ease 15.25s forwards"))fail("Intro audio gate timeline is missing");
   if(css.includes(".intro-screen,.intro-page,.brand-logo,.movie-title,.movie-present,.audio-gate{\n    animation-duration:.01ms"))fail("Reduced-motion CSS must not collapse the intro into a near-instant flash");
   if(!main.includes("if(event.persisted)window.location.reload()"))fail("Back-forward cache restoration must start a fresh intro timeline");
-  if(!sw.includes("backrooms-assets-v75"))fail("Service-worker cache version must change when startup and scene bundles change");
+  if(!game.includes("ensureAroundBudgeted(p.x,p.z,2)")||!game.includes("ensureAroundBudgeted(x,z,budget=2)")||!game.includes("const maxBuilds=Math.max(1,Math.floor(budget)||1)"))fail("Runtime chunk streaming must build a bounded number of chunks per frame and prioritize the destination chunk");
+  if(!admin.includes("await this.game.world.ensureAroundAsync(x,z)")||!admin.includes("this.game.world.ensureAroundBudgeted(x,z,2)")||!admin.includes("const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec})"))fail("Admin teleports must use target-first, budgeted/async destination streaming");
+  if(!sw.includes("backrooms-assets-v76"))fail("Service-worker cache version must change when startup and scene bundles change");
   for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
     if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }

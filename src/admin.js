@@ -245,6 +245,7 @@ export class BackroomsAdmin{
       const y=Number(this.root.querySelector("#admin-y")?.value||this.game.player.eyeY);
       const z=Number(this.root.querySelector("#admin-z")?.value||0);
       this.game.player.position.set(x,y,z);
+      this.game.world.ensureAroundBudgeted(x,z,2);
       this.game.syncPageTitle?.();
       this.game.toast("TELEPORTED",1);
     });
@@ -309,23 +310,20 @@ export class BackroomsAdmin{
       document.getElementById("death")?.classList.add("hidden");
       document.getElementById("ending")?.classList.add("hidden");
 
-      // setLevel applies the Manila override before configure() constructs
-      // the new chunks. Await its asset/configuration promise before moving.
-      const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec});
-      if(worldLoad&&typeof worldLoad.then==="function")await worldLoad;
-      this.game.entityManager.clear();
-      this.game.player.reset();
-
       let x=0,z=0;
       if(String(id)==="1"){x=20;z=20}
       if(manilaRoom){
         x=(roomSpec.cx*this.game.world.size-this.game.world.size/2)+(roomSpec.cellX+.5)*level.cellSize;
-        // Spawn just inside the north entry instead of on top of the table.
         z=(roomSpec.cz*this.game.world.size-this.game.world.size/2)+(roomSpec.cellZ+.5)*level.cellSize-2.55;
       }
       this.game.player.position.set(x,this.game.player.eyeY,z);
+      const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec});
+      if(worldLoad&&typeof worldLoad.then==="function")await worldLoad;
+      this.game.entityManager.clear();
+      this.game.player.reset();
+      this.game.player.position.set(x,this.game.player.eyeY,z);
       this.game.camera.position.copy(this.game.player.position);
-      this.game.world.ensureAround(x,z);
+      await this.game.world.ensureAroundAsync(x,z);
 
       if(manilaRoom){
         const chunk=this.game.world.chunkAt(x,z);

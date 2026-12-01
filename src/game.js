@@ -3717,6 +3717,47 @@ class WorldStreamer{
     }
     if(changed)this.refreshFloorPits();
   }
+  ensureAroundBudgeted(x,z,budget=2){
+    const offset=this.size/2;
+    const cx=Math.floor((x+offset)/this.size),cz=Math.floor((z+offset)/this.size);
+    const centerX=cx*this.size,centerZ=cz*this.size;
+    if(centerX!==this.surfaceCenterX||centerZ!==this.surfaceCenterZ){
+      this.surfaceCenterX=centerX;this.surfaceCenterZ=centerZ;
+      for(const surface of [this.floorSurface,this.ceilingSurface]){
+        if(!surface)continue;
+        surface.position.x=centerX;surface.position.z=centerZ;surface.updateMatrix();
+      }
+      this.updateSurfaceTiling();
+    }
+    const targets=[];
+    for(let dz=-this.radius;dz<=this.radius;dz++)for(let dx=-this.radius;dx<=this.radius;dx++){
+      const distanceSq=dx*dx+dz*dz;
+      if(distanceSq>(this.radius+.35)*(this.radius+.35))continue;
+      targets.push({cx:cx+dx,cz:cz+dz,distanceSq});
+    }
+    targets.sort((a,b)=>a.distanceSq-b.distanceSq);
+    const maxBuilds=Math.max(1,Math.floor(budget)||1);
+    let built=0,changed=false;
+    for(const target of targets){
+      const key=this.key(target.cx,target.cz);
+      if(this.chunks.has(key))continue;
+      if(built>=maxBuilds)break;
+      const chunk=new Chunk(this,target.cx,target.cz);
+      this.chunks.set(key,chunk);this.game.scene.add(chunk.group);
+      const entityChance=this.game.level.id==="3"?.13:this.game.level.id==="4"?.012:.055;
+      if(this.game.level.entity!=="none"&&Math.hypot(target.cx,target.cz)>=2&&chunk.level3RoomType!=="switchgear"&&cycleHash(this.game.seed,target.cx,target.cz+449+this.game.level.id.charCodeAt(0))<entityChance)chunk.entitySpawn=true;
+      built++;changed=true;
+    }
+    for(const [key,chunk] of this.chunks){
+      if(Math.hypot(chunk.cx-cx,chunk.cz-cz)>this.radius+1){
+        this.game.scene.remove(chunk.group);this.chunks.delete(key);changed=true;
+      }
+    }
+    if(changed)this.refreshFloorPits();
+    let loaded=0;
+    for(const target of targets)if(this.chunks.has(this.key(target.cx,target.cz)))loaded++;
+    return {built,loaded,total:targets.length,pending:targets.length-loaded,centerReady:this.chunks.has(this.key(cx,cz))};
+  }
   async ensureAroundAsync(x,z,onProgress=()=>{}){
     const offset=this.size/2;
     const cx=Math.floor((x+offset)/this.size),cz=Math.floor((z+offset)/this.size);
@@ -3855,7 +3896,7 @@ class WorldStreamer{
   }
   update(dt){
     const p=this.game.player.position;
-    this.ensureAround(p.x,p.z);
+    this.ensureAroundBudgeted(p.x,p.z,2);
     this.updateVisibility(dt);
     for(const c of this.chunks.values()){
       if(c.group.visible||Math.hypot(c.bounds.center.x-p.x,c.bounds.center.z-p.z)<38)c.update(dt);
@@ -5353,14 +5394,9 @@ export class BackroomsGame{
   changeLevel(id){
     if(!id){this.ending();return}
     this.audio.exit();
+    this.player.position.set(0,this.player.eyeY,0);
     this.setLevel(id);
     this.player.parkingFloor=0;
-    if(String(id)==="1"){
-      this.player.position.set(0,this.player.eyeY,0);
-    }else{
-      this.player.position.set(0,this.player.eyeY,0);
-    }
-    this.world.ensureAround(this.player.position.x,this.player.position.z);
     const spawn=this.world.findSafeSpawn(this.player.position.x,this.player.position.z,.46);
     this.player.position.set(spawn.x,this.player.eyeY+this.world.walkSurfaceHeightAt(spawn.x,spawn.z),spawn.z);
     if(this.world.ceilingSurface)this.world.ceilingSurface.visible=!LEVELS_WITHOUT_GLOBAL_CEILING.has(String(this.level.id));
