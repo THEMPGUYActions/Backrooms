@@ -404,9 +404,10 @@ async function checkLevelEnvironment(){
   if(!game.includes('this.level.id==="4"?null:new THREE.FogExp2'))fail("Level 4 must not be affected by scene fog");
   if(game.includes("0x142b36"))fail("Level 7 surface fog must not be reset to the old near-black tint each frame");
   if(!game.includes('["1","2","3","4","6","7","8","9","10"].includes(level.id)'))fail("Generic fluorescent fixtures must be excluded from levels with authored lighting layouts");
-  for(const token of ["const kernels=new THREE.InstancedMesh","const awns=new THREE.InstancedMesh","kernels.count=kernelCount;awns.count=awnCount"]){
-    if(!game.includes(token))fail("Level 10 wheat geometry missing realistic grain/awn detail: "+token);
+  for(const token of ["const grainHeadGeometry=new THREE.BufferGeometry()","new THREE.InstancedMesh(grainHeadGeometry,lib.wheatHead,cropCount)","level10CropCount=count","level10TreeCount=treeCount","const treePositions=[],treeSpacing=20,treeRowSpacing=160","const cropBlocked=(x,z)=>"]){
+    if(!game.includes(token))fail("Level 10 merged grain-head, crop-clearance or seam-matched farm layout missing: "+token);
   }
+  if(game.includes("cropCount*8")||game.includes("cropCount*6")||game.includes("const kernels=new THREE.InstancedMesh")||game.includes("const awns=new THREE.InstancedMesh"))fail("Level 10 must keep grain kernels and awns inside the shared instanced head geometry");
   if(!assets.includes('wheat:new THREE.MeshStandardMaterial({color:0xffffff'))fail("Wheat material must allow per-instance natural straw variation");
   if(!game.includes('this.sky.visible=openSky')||!game.includes('const sunY=this.level.id==="9"?-.18:this.level.id==="10"?.48:.68'))fail("Outdoor sky must keep the day levels on the physical sky and leave Level 9 nocturnal");
   if(!game.includes('this.daylight.intensity=this.level.id==="10"?1.55'))fail("Level 10 must have direct daylight illumination");

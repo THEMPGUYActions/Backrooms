@@ -2206,71 +2206,122 @@ class Chunk{
       g.userData.level9ShedCount=shedCount;
       g.userData.level9PorchLightCount=porchLightCount;
     }else if(level.id==="10"){
-      const rng=new RNG(this.seedKey()^0x10c0);
-      const stalkGeometry=new THREE.CylinderGeometry(.009,.025,1.45,5,3);
-      const headGeometry=new THREE.CylinderGeometry(.018,.028,.34,6,2);
-      const kernelGeometry=new THREE.SphereGeometry(.027,5,4);
-      const awnGeometry=new THREE.CylinderGeometry(.0015,.005,.24,3);
-      const cropCount=isTouchControlsDevice()?4200:11000;
-      const stalks=new THREE.InstancedMesh(stalkGeometry,lib.wheat,cropCount);
-      const heads=new THREE.InstancedMesh(headGeometry,lib.wheatHead,cropCount);
-      const kernels=new THREE.InstancedMesh(kernelGeometry,lib.wheatHead,cropCount*8);
-      const awns=new THREE.InstancedMesh(awnGeometry,lib.wheatHead,cropCount*6);
-      const dummy=new THREE.Object3D(),up=new THREE.Vector3(0,1,0),awnDirection=new THREE.Vector3(),grainColor=new THREE.Color(),stalkColor=new THREE.Color();
-      let count=0,kernelCount=0,awnCount=0;
+      const rng=new RNG(this.seedKey()^0x10c0),featureRng=new RNG(this.seedKey()^0x10f3);
+      const centerX=this.originX+size*.5,centerZ=this.originZ+size*.5;
+      const roadWidth=4.2,roadMargin=3.0;
+
+      // Global-coordinate tree rows make the tree lines continue cleanly
+      // across chunk edges rather than restarting a local seven-tree pattern.
+      const treePositions=[],treeSpacing=20,treeRowSpacing=160;
+      const firstTreeX=Math.ceil(this.originX/treeRowSpacing)*treeRowSpacing;
+      const firstTreeZ=Math.ceil(this.originZ/treeSpacing)*treeSpacing;
+      for(let x=firstTreeX;x<this.originX+size-.01;x+=treeRowSpacing){
+        for(let z=firstTreeZ;z<this.originZ+size-.01;z+=treeSpacing){
+          treePositions.push({x,z,scale:.85+featureRng.next()*.3});
+        }
+      }
+
+      const pondSpecs=[
+        {x:this.originX+size*(.22+featureRng.next()*.12),z:this.originZ+size*(.22+featureRng.next()*.16),radius:2.4+featureRng.next()*1.5},
+        {x:this.originX+size*(.68+featureRng.next()*.12),z:this.originZ+size*(.66+featureRng.next()*.16),radius:2.4+featureRng.next()*1.5}
+      ];
+      const shedEnabled=cycleHash(this.seedKey(),this.cx*23+this.cz*11,0x51)<.32;
+      const shedSpec=shedEnabled?{x:this.originX+size*(.2+featureRng.next()*.6),z:this.originZ+size*(.2+featureRng.next()*.6)}:null;
+      const exitBarn=this.exit?.kind==="field",randomBarn=cycleHash(this.seedKey(),this.cx*17+this.cz*7,10)<.2;
+      const barnEnabled=exitBarn||randomBarn;
+      const barnCellX=exitBarn?this.exit.x:Math.floor(cells*.68),barnCellZ=exitBarn?this.exit.z:Math.floor(cells*.64);
+      const barnSpec=barnEnabled?{x:this.originX+(barnCellX+.5)*cell,z:this.originZ+(barnCellZ+.5)*cell}:null;
+      const cropBlocked=(x,z)=>{
+        if(Math.abs(x-centerX)<roadMargin||Math.abs(z-centerZ)<roadMargin)return true;
+        for(const tree of treePositions)if(Math.hypot(x-tree.x,z-tree.z)<2.0*tree.scale)return true;
+        for(const pond of pondSpecs)if(Math.hypot(x-pond.x,z-pond.z)<pond.radius+1.4)return true;
+        if(shedSpec&&Math.abs(x-shedSpec.x)<4.7&&Math.abs(z-shedSpec.z)<4.1)return true;
+        if(barnSpec&&Math.abs(x-barnSpec.x)<8.0&&Math.abs(z-barnSpec.z)<7.0)return true;
+        return false;
+      };
+
+      // Build all kernels and awns into one static grain-head geometry. The
+      // old version used 8 kernel instances + 6 bristle instances per stalk.
+      const grainParts=[new THREE.CylinderGeometry(.019,.028,.34,6,2)];
+      for(let row=0;row<4;row++)for(let side=0;side<2;side++){
+        const angle=row*Math.PI*.72+side*Math.PI,radius=.022+(row%2)*.006;
+        const kernel=new THREE.SphereGeometry(.027,5,4);
+        kernel.scale(.78,.95,.78);
+        kernel.translate(Math.cos(angle)*radius,-.105+row*.07,Math.sin(angle)*radius);
+        grainParts.push(kernel);
+      }
+      const up=new THREE.Vector3(0,1,0),awnDirection=new THREE.Vector3(),awnDummy=new THREE.Object3D();
+      for(let bristle=0;bristle<6;bristle++){
+        const angle=bristle*Math.PI/3,tilt=.42+featureRng.next()*.22;
+        awnDirection.set(Math.cos(angle)*tilt,1,Math.sin(angle)*tilt).normalize();
+        awnDummy.position.set(Math.cos(angle)*.025,.12,Math.sin(angle)*.025);
+        awnDummy.quaternion.setFromUnitVectors(up,awnDirection);
+        awnDummy.scale.set(1,.9+featureRng.next()*.35,1);awnDummy.updateMatrix();
+        const awn=new THREE.CylinderGeometry(.0015,.005,.24,3);
+        awn.applyMatrix4(awnDummy.matrix);grainParts.push(awn);
+      }
+      const headPositions=[],headNormals=[];
+      for(const part of grainParts){
+        const geometry=part.index?part.toNonIndexed():part;
+        const positions=geometry.attributes.position.array,normals=geometry.attributes.normal.array;
+        for(let i=0;i<positions.length;i++)headPositions.push(positions[i]);
+        for(let i=0;i<normals.length;i++)headNormals.push(normals[i]);
+        part.dispose();if(geometry!==part)geometry.dispose();
+      }
+      const grainHeadGeometry=new THREE.BufferGeometry();
+      grainHeadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(headPositions,3));
+      grainHeadGeometry.setAttribute("normal",new THREE.Float32BufferAttribute(headNormals,3));
+      grainHeadGeometry.computeBoundingSphere();
+
+      const cropCount=isTouchControlsDevice()?3600:7200;
+      const stalks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.009,.025,1.45,5,3),lib.wheat,cropCount);
+      const heads=new THREE.InstancedMesh(grainHeadGeometry,lib.wheatHead,cropCount);
+      const dummy=new THREE.Object3D(),grainColor=new THREE.Color(),stalkColor=new THREE.Color();
+      let count=0,blockedCropSamples=0;
       for(let i=0;i<cropCount;i++){
         const x=this.originX+.4+rng.next()*(size-.8),z=this.originZ+.4+rng.next()*(size-.8);
-        // Keep only a narrow walking gap near chunk center, otherwise pack the field.
-        if(Math.hypot(x-(this.originX+size/2),z-(this.originZ+size/2))<2.2)continue;
+        if(cropBlocked(x,z)){blockedCropSamples++;continue}
         const height=1.0+rng.next()*.58,lean=(rng.next()-.5)*.22,heading=rng.next()*Math.PI*2;
-        dummy.position.set(x,height*.5,z);dummy.rotation.set(Math.sin(heading)*lean,heading,Math.cos(heading)*lean);dummy.scale.set(.82+rng.next()*.3,height/1.45,.82+rng.next()*.3);dummy.updateMatrix();stalks.setMatrixAt(count,dummy.matrix);
+        dummy.position.set(x,height*.5,z);dummy.rotation.set(Math.sin(heading)*lean,heading,Math.cos(heading)*lean);
+        dummy.scale.set(.82+rng.next()*.3,height/1.45,.82+rng.next()*.3);dummy.updateMatrix();stalks.setMatrixAt(count,dummy.matrix);
         stalkColor.setHSL(.19+rng.next()*.025,.34,.28+rng.next()*.10);stalks.setColorAt(count,stalkColor);
-        dummy.position.set(x,height+.12,z);dummy.scale.set(.9,.9,.9);dummy.updateMatrix();heads.setMatrixAt(count,dummy.matrix);
-        grainColor.setHSL(.115+rng.next()*.025,.52,.40+rng.next()*.13);heads.setColorAt(count,grainColor);
-        // Eight overlapping kernels form a plump, irregular grain head.
-        for(let row=0;row<4;row++)for(let side=0;side<2;side++){
-          const angle=heading+row*Math.PI*.72+side*Math.PI;
-          const radius=.022+(row%2)*.006;
-          dummy.position.set(x+Math.cos(angle)*radius,height+.015+row*.075,z+Math.sin(angle)*radius);
-          dummy.rotation.set(0,angle,0);dummy.scale.set(.78,.95,.78);dummy.updateMatrix();kernels.setMatrixAt(kernelCount,dummy.matrix);
-          grainColor.setHSL(.115+rng.next()*.025,.5,.39+rng.next()*.15);kernels.setColorAt(kernelCount,grainColor);kernelCount++;
-        }
-        // Fine bristles (awns) catch the overcast light and break up the toy-like silhouette.
-        for(let bristle=0;bristle<6;bristle++){
-          const angle=heading+bristle*Math.PI/3,tilt=.42+rng.next()*.22;
-          awnDirection.set(Math.cos(angle)*tilt,1,Math.sin(angle)*tilt).normalize();
-          dummy.position.set(x+Math.cos(angle)*.025,height+.16+(bristle%3)*.025,z+Math.sin(angle)*.025);
-          dummy.quaternion.setFromUnitVectors(up,awnDirection);dummy.scale.set(1,.9+rng.next()*.35,1);dummy.updateMatrix();awns.setMatrixAt(awnCount,dummy.matrix);
-          awns.setColorAt(awnCount,grainColor);awnCount++;
-        }
+        dummy.position.set(x,height+.12,z);dummy.rotation.set(0,heading,0);dummy.scale.set(.9,.9,.9);dummy.updateMatrix();heads.setMatrixAt(count,dummy.matrix);
+        grainColor.setHSL(.115+rng.next()*.025,.5,.39+rng.next()*.15);heads.setColorAt(count,grainColor);
         count++;
       }
-      stalks.count=count;heads.count=count;kernels.count=kernelCount;awns.count=awnCount;
-      for(const mesh of [stalks,heads,kernels,awns]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere()}
-      g.add(stalks,heads,kernels,awns);
-      // Tree and shrub lines divide the cultivated plots, with shallow clean ponds between them.
-      const treeCount=14;
+      stalks.count=count;heads.count=count;
+      for(const mesh of [stalks,heads]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere()}
+      g.add(stalks,heads);
+
+      const treeCount=treePositions.length;
       const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,2.8,7),lib.treeBark,treeCount);
-      const crowns=new THREE.InstancedMesh(new THREE.SphereGeometry(1.25,9,7),lib.treeLeaves,treeCount),treeDummy=new THREE.Object3D();let treeIndex=0;
-      for(let row=0;row<2;row++)for(let i=0;i<7;i++){
-        const x=this.originX+(row===0?size*.12:size*.88),z=this.originZ+size*(.08+i*.14);
-        treeDummy.position.set(x,1.4,z);treeDummy.scale.set(1,1,1);treeDummy.updateMatrix();trunks.setMatrixAt(treeIndex,treeDummy.matrix);
-        treeDummy.position.set(x,3.1,z);treeDummy.scale.set(1.1,1.2,1);treeDummy.updateMatrix();crowns.setMatrixAt(treeIndex,treeDummy.matrix);treeIndex++;
-        const half=.22;this.collisionSegments.push({x1:x-half,z1:z-half,x2:x+half,z2:z-half},{x1:x+half,z1:z-half,x2:x+half,z2:z+half},{x1:x+half,z1:z+half,x2:x-half,z2:z+half},{x1:x-half,z1:z+half,x2:x-half,z2:z-half});
+      const crowns=new THREE.InstancedMesh(new THREE.SphereGeometry(1.25,9,7),lib.treeLeaves,treeCount),treeDummy=new THREE.Object3D();
+      for(let i=0;i<treeCount;i++){
+        const tree=treePositions[i],scale=tree.scale;
+        treeDummy.position.set(tree.x,1.4*scale,tree.z);treeDummy.scale.set(scale,scale,scale);treeDummy.updateMatrix();trunks.setMatrixAt(i,treeDummy.matrix);
+        treeDummy.position.set(tree.x,3.1*scale,tree.z);treeDummy.scale.set(1.1*scale,1.2*scale,scale);treeDummy.updateMatrix();crowns.setMatrixAt(i,treeDummy.matrix);
+        const half=.22*scale;this.collisionSegments.push(
+          {x1:tree.x-half,z1:tree.z-half,x2:tree.x+half,z2:tree.z-half},
+          {x1:tree.x+half,z1:tree.z-half,x2:tree.x+half,z2:tree.z+half},
+          {x1:tree.x+half,z1:tree.z+half,x2:tree.x-half,z2:tree.z+half},
+          {x1:tree.x-half,z1:tree.z+half,x2:tree.x-half,z2:tree.z-half}
+        );
       }
       trunks.instanceMatrix.needsUpdate=true;crowns.instanceMatrix.needsUpdate=true;g.add(trunks,crowns);
-      // Farm tracks and a pair of shallow, clear irrigation ponds.
-      box(g,new THREE.BoxGeometry(size,.035,3.8),lib.farmDirt,this.originX+size/2,.012,this.originZ+size*.54);
-      for(let i=0;i<2;i++){
-        const pond=new THREE.Mesh(new THREE.CircleGeometry(2.2+rng.next()*2.2,24),lib.water.clone());
-        pond.rotation.x=-Math.PI/2;
-        pond.position.set(this.originX+size*(.22+rng.next()*.56),.022,this.originZ+size*(.22+rng.next()*.56));
-        pond.material.color.setHex(0x526d70);pond.material.opacity=.86;g.add(pond);
+
+      // Cross-field tracks meet at the centre of the chunk and line up with its neighbours.
+      box(g,new THREE.BoxGeometry(size,.045,roadWidth),lib.farmDirt,centerX,.014,centerZ);
+      box(g,new THREE.BoxGeometry(roadWidth,.045,size),lib.farmDirt,centerX,.016,centerZ);
+      for(const pondSpec of pondSpecs){
+        const pond=new THREE.Mesh(new THREE.CircleGeometry(pondSpec.radius,28),lib.water.clone());
+        pond.rotation.x=-Math.PI/2;pond.position.set(pondSpec.x,.022,pondSpec.z);
+        pond.material.color.setHex(0x526d70);pond.material.opacity=.86;pond.material.roughness=.24;g.add(pond);
+        const rim=new THREE.Mesh(new THREE.RingGeometry(pondSpec.radius-.18,pondSpec.radius+.12,28),lib.concrete);
+        rim.rotation.x=-Math.PI/2;rim.position.set(pondSpec.x,.028,pondSpec.z);g.add(rim);
       }
-      // Small weathered sheds and tool stores punctuate the fields between barns.
-      if(cycleHash(this.seedKey(),this.cx*23+this.cz*11,0x51)<.32){
-        const sx=this.originX+size*(.2+rng.next()*.6),sz=this.originZ+size*(.2+rng.next()*.6),shed=new THREE.Group();
-        shed.position.set(sx,0,sz);
+
+      if(shedSpec){
+        const shed=new THREE.Group();shed.position.set(shedSpec.x,0,shedSpec.z);
         box(shed,new THREE.BoxGeometry(4.2,2.5,.12),lib.officeWood,0,1.25,-1.55);
         box(shed,new THREE.BoxGeometry(4.2,2.5,.12),lib.officeWood,0,1.25,1.55);
         box(shed,new THREE.BoxGeometry(.12,2.5,3.1),lib.officeWood,-2.1,1.25,0);
@@ -2279,16 +2330,15 @@ class Chunk{
         box(shed,new THREE.BoxGeometry(1.05,2.05,.08),lib.mahogany,0,1.02,-1.62);
         g.add(shed);
         this.collisionSegments.push(
-          {x1:sx-2.1,z1:sz-1.55,x2:sx+2.1,z2:sz-1.55},
-          {x1:sx+2.1,z1:sz-1.55,x2:sx+2.1,z2:sz+1.55},
-          {x1:sx+2.1,z1:sz+1.55,x2:sx-2.1,z2:sz+1.55},
-          {x1:sx-2.1,z1:sz+1.55,x2:sx-2.1,z2:sz-1.55}
+          {x1:shedSpec.x-2.1,z1:shedSpec.z-1.55,x2:shedSpec.x+2.1,z2:shedSpec.z-1.55},
+          {x1:shedSpec.x+2.1,z1:shedSpec.z-1.55,x2:shedSpec.x+2.1,z2:shedSpec.z+1.55},
+          {x1:shedSpec.x+2.1,z1:shedSpec.z+1.55,x2:shedSpec.x-2.1,z2:shedSpec.z+1.55},
+          {x1:shedSpec.x-2.1,z1:shedSpec.z+1.55,x2:shedSpec.x-2.1,z2:shedSpec.z-1.55}
         );
       }
-      const exitBarn=this.exit?.kind==="field",randomBarn=cycleHash(this.seedKey(),this.cx*17+this.cz*7,10)<.2;
-      if(exitBarn||randomBarn){
-        const lotX=exitBarn?this.exit.x:Math.floor(cells*.68),lotZ=exitBarn?this.exit.z:Math.floor(cells*.64);
-        const x=this.originX+(lotX+.5)*cell,z=this.originZ+(lotZ+.5)*cell,barn=new THREE.Group();barn.position.set(x,0,z);
+
+      if(barnSpec){
+        const x=barnSpec.x,z=barnSpec.z,barn=new THREE.Group();barn.position.set(x,0,z);
         const halfX=4.25,halfZ=3.25,doorHalf=1.12,front=-3.25;
         box(barn,new THREE.BoxGeometry(halfX-doorHalf,4,.14),lib.officeWood,-(halfX+doorHalf)/2,2,front);
         box(barn,new THREE.BoxGeometry(halfX-doorHalf,4,.14),lib.officeWood,(halfX+doorHalf)/2,2,front);
@@ -2307,6 +2357,15 @@ class Chunk{
           {x1:x-halfX,z1:z+halfZ,x2:x-halfX,z2:z-halfZ}
         );
       }
+
+      g.userData.level10CropCount=count;
+      g.userData.level10CropInstanceCount=count*2;
+      g.userData.level10BlockedCropSamples=blockedCropSamples;
+      g.userData.level10TreeCount=treeCount;
+      g.userData.level10PondCount=pondSpecs.length;
+      g.userData.level10RoadCount=2;
+      g.userData.level10ShedCount=shedSpec?1:0;
+      g.userData.level10BarnCount=barnSpec?1:0;
     }else if(level.id==="37"){
       // Connected Poolrooms: nine varied tiled chambers linked by matching arches.
       // Every chunk shares the same four boundary portals, so streaming never
