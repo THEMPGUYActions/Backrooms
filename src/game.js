@@ -5376,7 +5376,7 @@ export class BackroomsGame{
     const flashlightColor=this.level.id==="2"?0xd9d7ff:0xfff1d5;
     this.flash.color.setHex(flashlightColor);this.flashFill.color.setHex(flashlightColor);const worldLoad=this.world.configure();
     if(this.world.ceilingSurface)this.world.ceilingSurface.visible=!LEVELS_WITHOUT_GLOBAL_CEILING.has(String(this.level.id));
-    this.world.ensureAround(this.player.position.x,this.player.position.z);this.entityManager.clear();
+    if(!options.deferChunkStreaming)this.world.ensureAround(this.player.position.x,this.player.position.z);this.entityManager.clear();
     const levelNumber=document.getElementById("level-number");if(levelNumber)levelNumber.textContent=this.level.number;
     const levelName=document.getElementById("level-name");if(levelName)levelName.textContent=this.level.name;
     const objective=document.getElementById("objective");if(objective)objective.textContent=this.level.objective;
@@ -5395,10 +5395,12 @@ export class BackroomsGame{
     if(!id){this.ending();return}
     this.audio.exit();
     this.player.position.set(0,this.player.eyeY,0);
-    this.setLevel(id);
+    this.setLevel(id,{deferChunkStreaming:true});
     this.player.parkingFloor=0;
+    this.world.ensureAroundBudgeted(this.player.position.x,this.player.position.z,2);
     const spawn=this.world.findSafeSpawn(this.player.position.x,this.player.position.z,.46);
     this.player.position.set(spawn.x,this.player.eyeY+this.world.walkSurfaceHeightAt(spawn.x,spawn.z),spawn.z);
+    this.world.ensureAroundBudgeted(spawn.x,spawn.z,2);
     if(this.world.ceilingSurface)this.world.ceilingSurface.visible=!LEVELS_WITHOUT_GLOBAL_CEILING.has(String(this.level.id));
     this.toast("You slipped into "+this.level.number+".",3);
   }

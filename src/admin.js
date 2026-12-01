@@ -313,11 +313,12 @@ export class BackroomsAdmin{
       let x=0,z=0;
       if(String(id)==="1"){x=20;z=20}
       if(manilaRoom){
-        x=(roomSpec.cx*this.game.world.size-this.game.world.size/2)+(roomSpec.cellX+.5)*level.cellSize;
-        z=(roomSpec.cz*this.game.world.size-this.game.world.size/2)+(roomSpec.cellZ+.5)*level.cellSize-2.55;
+        const targetWorldSize=level.cellSize*(level.gridSize||16);
+        x=(roomSpec.cx*targetWorldSize-targetWorldSize/2)+(roomSpec.cellX+.5)*level.cellSize;
+        z=(roomSpec.cz*targetWorldSize-targetWorldSize/2)+(roomSpec.cellZ+.5)*level.cellSize-2.55;
       }
       this.game.player.position.set(x,this.game.player.eyeY,z);
-      const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec});
+      const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec,deferChunkStreaming:true});
       if(worldLoad&&typeof worldLoad.then==="function")await worldLoad;
       this.game.entityManager.clear();
       this.game.player.reset();
