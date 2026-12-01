@@ -450,6 +450,7 @@ async function checkStartupAndLevelPresentation(){
   const html=await readFile(join(root,"index.html"),"utf8");
   const css=await readFile(join(root,"styles.css"),"utf8");
   const main=await readFile(join(root,"src/main.js"),"utf8");
+  const admin=await readFile(join(root,"src/admin.js"),"utf8");
   const sw=await readFile(join(root,"sw.js"),"utf8");
   if(html.includes('id="loading-screen"')||css.includes(".loading-screen")||game.includes("loading-screen")||game.includes("setLoadingProgress"))fail("A separate progress overlay must not replace the intro cinematic");
   for(const token of ["async ensureAroundAsync(","const assetLoad=this.world.configure();","await this.world.ensureAroundAsync(0,0);","await assetLoad;","await this.renderer.compileAsync(this.scene,this.camera)","this.worldReady=true;","this.preloadComplete=true"]){
