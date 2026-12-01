@@ -2346,7 +2346,9 @@ class Chunk{
           g.add(arch);
         }
       };
+      let poolroomColumnCount=0,lightWellCount=0;
       const addColumn=(x,z,height=wallH)=>{
+        poolroomColumnCount++;
         box(g,new THREE.BoxGeometry(.86,height,.86),wallMat,x,height*.5,z);
         box(g,new THREE.BoxGeometry(1.12,.16,1.12),trimMat,x,height-.08,z);
         box(g,new THREE.BoxGeometry(1.02,.12,1.02),trimMat,x,.06,z);
@@ -2368,17 +2370,22 @@ class Chunk{
 
       // Floors are tiled per chamber; a deep pool cell is left open for its
       // lowered basin floor rather than drawing a flat floor through the hole.
-      const deepPoolEnabled=(this.cx===0&&this.cz===0)||rng.next()<.72;
-      const deepCell=deepPoolEnabled?(this.cx===0&&this.cz===0?5:rng.int(0,8)):-1;
+      const deepPoolTarget=this.cx===0&&this.cz===0?2:(rng.next()<.72?1:0),deepCells=new Map();
+      if(this.cx===0&&this.cz===0)deepCells.set(5,0);
+      while(deepCells.size<deepPoolTarget){
+        const index=rng.int(0,8);
+        if(!deepCells.has(index))deepCells.set(index,deepCells.size);
+      }
       for(let row=0;row<3;row++)for(let col=0;col<3;col++){
         const index=row*3+col;
         const left=this.originX+col*third+1.2,right=this.originX+(col+1)*third-1.2;
         const top=this.originZ+row*third+1.2,bottom=this.originZ+(row+1)*third-1.2;
         const roomX=(left+right)*.5,roomZ=(top+bottom)*.5,roomW=right-left,roomD=bottom-top;
-        if(index!==deepCell){
+        if(!deepCells.has(index)){
           addFloorRect(roomX,roomZ,roomW,roomD);
         }else{
-          const poolW=roomW*.62,poolD=roomD*.62,halfW=poolW*.5,halfD=poolD*.5;
+          const deepVariant=deepCells.get(index);
+          const poolW=roomW*(deepVariant===0?.62:.46),poolD=roomD*(deepVariant===0?.62:.52),halfW=poolW*.5,halfD=poolD*.5;
           const poolMinX=roomX-halfW,poolMaxX=roomX+halfW,poolMinZ=roomZ-halfD,poolMaxZ=roomZ+halfD;
           const stripW=(roomW-poolW)*.5,stripD=(roomD-poolD)*.5;
           addFloorRect(roomX,top+stripD*.5,roomW,stripD);
@@ -2386,7 +2393,7 @@ class Chunk{
           addFloorRect(left+stripW*.5,roomZ,stripW,poolD);
           addFloorRect(right-stripW*.5,roomZ,stripW,poolD);
 
-          const floorY=-6.4,basinHeight=shallowY-floorY;
+          const floorY=deepVariant===0?-6.4:-4.8,basinHeight=shallowY-floorY;
           const bottomMesh=new THREE.Mesh(tileGeometryUV(new THREE.PlaneGeometry(poolW-.5,poolD-.5),floorMat),floorMat);
           bottomMesh.rotation.x=-Math.PI/2;bottomMesh.position.set(roomX,floorY,roomZ);g.add(bottomMesh);
           const basinWall=(axis,fixed,a,b)=>{
@@ -2403,21 +2410,23 @@ class Chunk{
           basinWall("z",poolMinX,poolMinZ,poolMaxZ);
           basinWall("z",poolMaxX,poolMinZ,poolMaxZ);
           basinWall("x",poolMaxZ,poolMinX,poolMaxX);
-          const stairGap=4.4,entryCenter=roomX;
+          const stairGap=deepVariant===0?4.4:3.4,entryCenter=roomX;
           basinWall("x",poolMinZ,poolMinX,entryCenter-stairGap*.5);
           basinWall("x",poolMinZ,entryCenter+stairGap*.5,poolMaxX);
-          for(let step=0;step<7;step++){
-            const stepY=-(step+1)*.78+.08;
-            const stepZ=poolMinZ+.55+step*.78;
+          const stairCount=Math.max(5,Math.ceil(basinHeight/.78));
+          for(let step=0;step<stairCount;step++){
+            const t=(step+1)/(stairCount+1),stepY=shallowY-basinHeight*t+.08,stepZ=poolMinZ+.55+step*.78;
             box(g,new THREE.BoxGeometry(stairGap,.16,.82),floorMat,entryCenter,stepY,stepZ);
           }
-          // A stainless ladder makes the deep shaft legible from the surface.
+          // A stainless ladder makes each shaft legible from the surface.
+          const ladderLength=basinHeight+.2,ladderY=(shallowY+floorY)*.5;
           for(const x of [roomX-1.25,roomX+1.25]){
-            const rail=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,6.2,8),metalMat);
-            rail.position.set(x,-2.45,poolMaxZ-.6);g.add(rail);
+            const rail=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,ladderLength,8),metalMat);
+            rail.position.set(x,ladderY,poolMaxZ-.6);g.add(rail);
           }
-          for(let rung=0;rung<9;rung++){
-            const y=-.35-rung*.68;
+          const rungCount=Math.max(6,Math.ceil(basinHeight/.68));
+          for(let rung=0;rung<rungCount;rung++){
+            const t=rung/(rungCount-1),y=shallowY-.28-(basinHeight-.35)*t;
             const bar=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,2.5,8),metalMat);
             bar.rotation.z=Math.PI/2;bar.position.set(roomX,y,poolMaxZ-.6);g.add(bar);
           }
@@ -2438,11 +2447,26 @@ class Chunk{
           addColumn(roomX-roomW*.28,roomZ-roomD*.22);
           addColumn(roomX+roomW*.28,roomZ+roomD*.22);
         }
-        if(rng.next()<.38){
+        if(rng.next()<.48){
           const glowMat=new THREE.MeshBasicMaterial({color:0xb4e5f5,transparent:true,opacity:.62,side:THREE.DoubleSide});
           const panel=new THREE.Mesh(new THREE.PlaneGeometry(7.5,2.6),glowMat);
           panel.position.set(roomX,wallH*.67,top+.16);panel.rotation.y=0;g.add(panel);
-          this.lightSources.push({position:new THREE.Vector3(roomX,wallH*.65,top+2.2),color:0xc8efff,baseIntensity:3.8,intensity:3.8,distance:27,decay:1.55});
+          for(const x of [-3.9,3.9])box(g,new THREE.BoxGeometry(.14,2.85,.18),trimMat,roomX+x,wallH*.67,top+.08);
+          box(g,new THREE.BoxGeometry(7.8,.14,.18),trimMat,roomX,wallH*.67-1.42,top+.08);
+          box(g,new THREE.BoxGeometry(7.8,.14,.18),trimMat,roomX,wallH*.67+1.42,top+.08);
+          this.lightSources.push({position:new THREE.Vector3(roomX,wallH*.65,top+2.2),color:0xc8efff,baseIntensity:5.2,intensity:5.2,distance:30,decay:1.55});
+          lightWellCount++;
+        }
+        if(roomRoll>.68&&roomRoll<.88&&!deepCells.has(index)){
+          const ledgeZ=bottom-1.1,ledgeWidth=Math.min(12,roomW*.34);
+          box(g,new THREE.BoxGeometry(ledgeWidth,.55,1.15),wallMat,roomX,.28,ledgeZ);
+          box(g,new THREE.BoxGeometry(ledgeWidth+.14,.11,1.25),trimMat,roomX,.61,ledgeZ);
+          this.collisionSegments.push(
+            {x1:roomX-ledgeWidth*.5,z1:ledgeZ-.58,x2:roomX+ledgeWidth*.5,z2:ledgeZ-.58},
+            {x1:roomX+ledgeWidth*.5,z1:ledgeZ-.58,x2:roomX+ledgeWidth*.5,z2:ledgeZ+.58},
+            {x1:roomX+ledgeWidth*.5,z1:ledgeZ+.58,x2:roomX-ledgeWidth*.5,z2:ledgeZ+.58},
+            {x1:roomX-ledgeWidth*.5,z1:ledgeZ+.58,x2:roomX-ledgeWidth*.5,z2:ledgeZ-.58}
+          );
         }
       }
 
@@ -2485,6 +2509,10 @@ class Chunk{
       const waterSurface=new THREE.Mesh(new THREE.PlaneGeometry(size,size,112,112),waterMat);
       waterSurface.rotation.x=-Math.PI/2;waterSurface.position.set(this.originX+size*.5,shallowY,this.originZ+size*.5);waterSurface.renderOrder=1;g.add(waterSurface);
       g.userData.animatedWaterMaterials=[waterMat];
+      g.userData.poolroomsChamberCount=9;
+      g.userData.poolroomsDeepPoolCount=deepCells.size;
+      g.userData.poolroomsColumnCount=poolroomColumnCount;
+      g.userData.poolroomsLightWellCount=lightWellCount;
 
       // Soft, indirect chamber lighting rather than a single oversized point light.
       for(const [lx,lz] of [[.22,.22],[.78,.22],[.22,.78],[.78,.78]]){
