@@ -521,7 +521,7 @@ async function checkLevel2UtilityHallGeometry(){
   for(const token of [
     "tileGeometryUV(geometry,material)",
     "tileGeometryUV(new THREE.BoxGeometry(rampLength,.28,6.5),lib.concrete)",
-    "tileGeometryUV(new THREE.CylinderGeometry(.11,.11,3.8,10),lib.metal)",
+    "new THREE.CylinderGeometry(radius,radius,length,10)",
     "this.game.world.walkSurfaceHeightAt(this.position.x,this.position.z,this.parkingFloor)",
     'const LEVEL1_UPPER_FLOOR_Y=LEVELS["1"].wallHeight/2;',
     "const upperPillarGeom=new THREE.BoxGeometry(1.22,upperStoreyHeight,1.22);",
