@@ -1143,7 +1143,10 @@ class Chunk{
         }
       };
       const addGate=(x,z,alongX=true)=>{
-        const length=3.9,depth=.18,half=length/2;
+        // The main circulation spine is a full-width service corridor. A
+        // narrow 3.9 m prop left open easy walk-around gaps at both ends.
+        // Span the corridor, including the player collision radius, instead.
+        const length=Math.max(3.9,size*.42-.65),depth=.18,half=length/2;
         const gate=new THREE.Group();
         gate.position.set(x,0,z);
         if(!alongX)gate.rotation.y=Math.PI/2;
@@ -1151,15 +1154,22 @@ class Chunk{
           const post=box(gate,new THREE.BoxGeometry(.17,2.85,.17),lib.rustMetal,side*half,1.425,0);
           post.userData.level3GatePart=true;
         }
-        for(let i=0;i<9;i++){
-          const bar=box(gate,new THREE.BoxGeometry(.075,2.55,.075),lib.metal,-half+.48+i*.49,1.34,0);
-          bar.userData.level3GatePart=true;
+        const barCount=Math.ceil((length-.2)/.42);
+        const bars=new THREE.InstancedMesh(new THREE.BoxGeometry(.095,2.55,.075),lib.metal,barCount);
+        const barDummy=new THREE.Object3D();
+        for(let i=0;i<barCount;i++){
+          const barX=-half+.1+(length-.2)*(i+.5)/barCount;
+          barDummy.position.set(barX,1.34,0);barDummy.updateMatrix();bars.setMatrixAt(i,barDummy.matrix);
         }
+        bars.instanceMatrix.needsUpdate=true;bars.computeBoundingSphere();
+        bars.userData.level3GateBars=true;gate.add(bars);
         for(const y of [.42,1.32,2.28]){
           const cross=box(gate,new THREE.BoxGeometry(length,.12,.12),lib.rustMetal,0,y,0);
           cross.userData.level3GatePart=true;
         }
         gate.userData.isLevel3BarredGate=true;
+        gate.userData.clearanceLength=length;
+        gate.userData.clearanceGap=.325;
         gate.userData.roomType="blocked-utility-passage";
         g.add(gate);
         if(alongX)this.collisionSegments.push({x1:x-half,z1:z,x2:x+half,z2:z});
