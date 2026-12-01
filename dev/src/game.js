@@ -263,6 +263,11 @@ class Chunk{
     const cells=this.gridSize(),level=this.game.level,cell=level.cellSize;
     const rng=new RNG((Math.imul(this.cx,73856093)^Math.imul(this.cz,19349663)^this.game.seed)|0);
     this.walls.fill(15);this.rooms=[];
+    if(level.id==="5"){
+      this.zone=this.cx===0&&this.cz===0?"main-hall":
+        this.cx===2&&this.cz===0?"pipe-gallery":
+        this.cx===4&&this.cz===0?"boiler-room":"guest-wing";
+    }
 
     if(level.id==="1"){
       // Low-frequency seeded regions keep neighboring chunks in coherent districts.
@@ -529,9 +534,10 @@ class Chunk{
         }
 
         if(level.id==="2"||level.id==="5"||level.id==="9"){
-          // Utility bays, hotel rooms and suburban lots are open pockets attached
-          // to the maze, never isolated 4-wall cells.
-          const attempts=level.id==="2"?2:level.id==="9"?2:3;
+          // Utility bays, guest rooms and suburban lots are pockets attached
+          // to the connected maze. Main Hall/Beverly and plant rooms are authored
+          // landmarks and should not depend on a random room-placement roll.
+          const attempts=level.id==="2"?2:level.id==="9"?2:level.id==="5"&&this.zone==="guest-wing"?4:0;
           for(let attempt=0;attempt<attempts;attempt++){
             const w=level.id==="5"?3:2,h=2;
             const rx=rng.int(1,Math.max(1,cells-w-1)),rz=rng.int(1,Math.max(1,cells-h-1));
@@ -547,17 +553,16 @@ class Chunk{
             this.setEdge(ex,ez,side,true);
             this.rooms.push(room);
           }
-          if(level.id==="5"&&cycleHash(this.seedKey(),this.cx,this.cz)<.22){
-            const ballroom={x:3,z:3,w:4,h:4,type:"beverly"};
-            const overlaps=this.rooms.some(other=>ballroom.x<other.x+other.w+1&&ballroom.x+ballroom.w+1>other.x&&ballroom.z<other.z+other.h+1&&ballroom.z+ballroom.h+1>other.z);
-            if(!overlaps){
-              for(let rz=ballroom.z;rz<ballroom.z+ballroom.h;rz++)for(let rx=ballroom.x;rx<ballroom.x+ballroom.w;rx++){
-                if(rx<ballroom.x+ballroom.w-1)this.setEdge(rx,rz,"east",true);
-                if(rz<ballroom.z+ballroom.h-1)this.setEdge(rx,rz,"south",true);
-              }
-              for(const [ex,ez,side] of [[ballroom.x+1,ballroom.z,"north"],[ballroom.x+ballroom.w-1,ballroom.z+1,"east"],[ballroom.x+2,ballroom.z+ballroom.h-1,"south"],[ballroom.x,ballroom.z+2,"west"]])this.setEdge(ex,ez,side,true);
-              this.rooms.push(ballroom);
+          if(level.id==="5"&&this.zone==="main-hall"){
+            // The Beverly Room is a fixed landmark in the starting hotel sector,
+            // not a low-probability decoration which can be absent from a run.
+            const ballroom={x:5,z:2,w:5,h:5,type:"beverly"};
+            for(let rz=ballroom.z;rz<ballroom.z+ballroom.h;rz++)for(let rx=ballroom.x;rx<ballroom.x+ballroom.w;rx++){
+              if(rx<ballroom.x+ballroom.w-1)this.setEdge(rx,rz,"east",true);
+              if(rz<ballroom.z+ballroom.h-1)this.setEdge(rx,rz,"south",true);
             }
+            this.setEdge(ballroom.x+2,ballroom.z+ballroom.h-1,"south",true);
+            this.rooms.push(ballroom);
           }
         }
       }
@@ -572,6 +577,12 @@ class Chunk{
         const gz=this.cz*cells+z;
         if(boundaryChance>0&&canonicalOpen(this.game.seed,this.cx*cells,gz,"v",boundaryChance))this.setEdge(0,z,"west",true);
         if(boundaryChance>0&&canonicalOpen(this.game.seed,this.cx*cells+cells,gz,"v",boundaryChance))this.setEdge(cells-1,z,"east",true);
+      }
+      if(level.id==="5"){
+        // Keep the Main Hall / guest-wing / plant route connected as chunks stream.
+        const hotelLane=Math.floor(cells/2);
+        this.setEdge(cells-1,hotelLane,"east",true);
+        this.setEdge(0,hotelLane,"west",true);
       }
 
       if(level.id==="7"&&Math.hypot(this.cx,this.cz)>=level.exitAfterChunks&&cycleHash(this.seedKey(),this.cx*17+this.cz*5,7)<.2){
@@ -612,7 +623,8 @@ class Chunk{
           this.exit={...chosen,kind:"stairwell2"};
         }
       }
-    }else if(level.id!=="4"&&chunkDistance>=level.exitAfterChunks&&cycleHash(this.seedKey(),this.cx*13+this.cz*7,level.id.charCodeAt(0))<.18){
+    }else if((level.id==="5"&&this.zone==="boiler-room"&&this.cx===4&&this.cz===0)||
+      (level.id!=="4"&&chunkDistance>=level.exitAfterChunks&&cycleHash(this.seedKey(),this.cx*13+this.cz*7,level.id.charCodeAt(0))<.18)){
       const candidates=[];
       for(let z=minCell;z<=maxCell;z++)for(let x=minCell;x<=maxCell;x++){
         const mask=this.walls[this.index(x,z)];
@@ -622,7 +634,7 @@ class Chunk{
         if(mask&8)candidates.push({x,z,side:"west"});
       }
       if(candidates.length){
-        const chosen=rng2.pick(candidates),kind="door";
+        const chosen=rng2.pick(candidates),kind=level.id==="5"?"hotel-service-stair":"door";
         this.setEdge(chosen.x,chosen.z,chosen.side,true);
         this.exit={...chosen,kind};
       }
@@ -871,18 +883,26 @@ class Chunk{
 
     const buildDoor=(entry,exitDoor)=>{
       const doorHeight=Math.min(2.75,level.wallHeight-.16);
-      const doorWidth=level.id==="0"?.96:Math.min(3.1,cell-.9);
+      const hotelDoor=level.id==="5";
+      const doorWidth=level.id==="0"?.96:hotelDoor?1.62:Math.min(3.1,cell-.9);
       const frameWidth=Math.min(3.35,doorWidth+.24);
       const p=wallPoint(entry,.105,doorHeight/2),group=new THREE.Group();
       group.position.copy(p.position);group.rotation.y=p.rotation;
-      const frameMat=exitDoor?lib.exitFrame:lib.doorFrame;
+      const frameMat=hotelDoor?lib.hotelGold:exitDoor?lib.exitFrame:lib.doorFrame;
       box(group,new THREE.BoxGeometry(.16,doorHeight,.24),frameMat,-frameWidth/2,0,0);
       box(group,new THREE.BoxGeometry(.16,doorHeight,.24),frameMat,frameWidth/2,0,0);
       box(group,new THREE.BoxGeometry(frameWidth,.16,.24),frameMat,0,doorHeight/2-.08,0);
-      const door=box(group,new THREE.BoxGeometry(doorWidth,doorHeight-.08,.09),(exitDoor?lib.exitDoor:lib.door).clone(),0,0,0);
+      const doorMaterial=(hotelDoor?lib.mahogany:(exitDoor?lib.exitDoor:lib.door)).clone();
+      const door=box(group,new THREE.BoxGeometry(doorWidth,doorHeight-.08,.09),doorMaterial,0,0,0);
       door.rotation.z=exitDoor?-0.12:-0.025;
       if(exitDoor)door.userData.exit=true;
-      box(group,new THREE.BoxGeometry(.08,.1,.045),lib.handle,doorWidth*.25,.02,.06);
+      if(hotelDoor){
+        door.userData.level5HotelDoor=true;
+        for(const y of [-.58,.48])box(group,new THREE.BoxGeometry(doorWidth*.72,.62,.035),lib.hotelGold,0,y,.064);
+        box(group,new THREE.BoxGeometry(.07,.07,.05),lib.hotelGold,doorWidth*.3,.02,.1);
+        box(group,new THREE.BoxGeometry(doorWidth*.44,.07,.04),lib.hotelGold,0,doorHeight*.5+.14,.06);
+      }else box(group,new THREE.BoxGeometry(.08,.1,.045),lib.handle,doorWidth*.25,.02,.06);
+      group.userData.level5HotelDoor=hotelDoor;
       g.add(group);
     };
 
@@ -927,6 +947,23 @@ class Chunk{
           e.side==="south"?new THREE.Vector3(px,1.28,pz+cell/2+.78):
           e.side==="west"?new THREE.Vector3(px-cell/2-.78,1.28,pz):
           new THREE.Vector3(px+cell/2+.78,1.28,pz);
+      }else if(e.kind==="hotel-service-stair"){
+        buildDoor(e,true);
+        const px=this.originX+e.x*cell+cell/2,pz=this.originZ+e.z*cell+cell/2;
+        const doorPoint=wallPoint(e,.105,3.02);
+        box(g,new THREE.BoxGeometry(1.28,.28,.055),lib.hotelGold,doorPoint.position.x,doorPoint.position.y,doorPoint.position.z,0,doorPoint.rotation,0);
+        box(g,new THREE.BoxGeometry(.94,.055,.065),lib.mahogany,doorPoint.position.x,doorPoint.position.y,doorPoint.position.z+.035,0,doorPoint.rotation,0);
+        for(let step=0;step<6;step++){
+          const y=.12+step*.17,offset=step*.22;
+          box(g,new THREE.BoxGeometry(2.05,.16,.62),lib.rustMetal,
+            px, y, pz+(e.side==="north"?offset:e.side==="south"?-offset:e.side==="east"?-offset:offset),
+            0,e.side==="east"||e.side==="west"?Math.PI/2:0,0);
+        }
+        this.exit.position=e.side==="north"?new THREE.Vector3(px,1.28,pz-cell/2-.78):
+          e.side==="south"?new THREE.Vector3(px,1.28,pz+cell/2+.78):
+          e.side==="west"?new THREE.Vector3(px-cell/2-.78,1.28,pz):
+          new THREE.Vector3(px+cell/2+.78,1.28,pz);
+        this.lightSources.push({position:new THREE.Vector3(px,2.9,pz),color:0xffc77d,baseIntensity:28,intensity:28,distance:15,decay:2});
       }else if(e.kind==="industrial"){
         const px=this.originX+size*.5,pz=this.originZ+size*.72,doorWidth=1.42,doorHeight=2.55,half=3.1;
         box(g,new THREE.BoxGeometry(half-doorWidth/2,level.wallHeight,.2),lib.wall,px-(half+doorWidth/2)/2,level.wallHeight/2,pz);
@@ -1613,89 +1650,209 @@ class Chunk{
       }
     }else if(level.id==="5"){
       const rng=new RNG(this.seedKey()^0x5a11);
-      // 1930s hotel: more tables, lamps, lobby chairs, and side cabinets.
-      for(let i=0;i<3+rng.int(0,2);i++){
-        const x=this.originX+cell*(1.2+rng.next()*(cells-2.4)),z=this.originZ+cell*(1.2+rng.next()*(cells-2.4));
-        const table=new THREE.Group();table.position.set(x,0,z);
-        box(table,new THREE.BoxGeometry(2.2,.14,.82),lib.officeWood,0,.82,0);
-        for(const sx of [-.9,.9])for(const sz of [-.27,.27])box(table,new THREE.BoxGeometry(.09,.8,.09),lib.officeWood,sx,.4,sz);
-        box(table,new THREE.BoxGeometry(.34,.44,.34),lib.trim,.62,1.1,0);
-        const lamp=box(table,new THREE.CylinderGeometry(.11,.16,.34,10),lib.orangeLight,.62,1.48,0);
-        lamp.userData.light=true;
-        g.add(table);
-      }
-      for(let i=0;i<4;i++){
-        const x=this.originX+cell*(1.3+rng.next()*(cells-2.6)),z=this.originZ+cell*(1.3+rng.next()*(cells-2.6));
-        const chair=new THREE.Group();chair.position.set(x,0,z);chair.rotation.y=rng.next()*Math.PI*2;
-        box(chair,new THREE.BoxGeometry(.62,.1,.62),lib.officeWood,0,.52,0);
-        box(chair,new THREE.BoxGeometry(.62,.7,.1),lib.officeWood,0,.9,-.26);
-        for(const [cx,cz] of [[-.22,-.22],[.22,-.22],[-.22,.22],[.22,.22]])box(chair,new THREE.BoxGeometry(.07,.5,.07),lib.officeWood,cx,.25,cz);
-        g.add(chair);
-      }
-      for(let i=0;i<2;i++){
-        const x=this.originX+cell*(1.4+rng.next()*(cells-2.8)),z=this.originZ+cell*(1.4+rng.next()*(cells-2.8));
-        const cab=new THREE.Group();cab.position.set(x,0,z);
-        box(cab,new THREE.BoxGeometry(1.1,1.8,.5),lib.officeWood,0,.9,0);
-        box(cab,new THREE.BoxGeometry(.08,.08,.12),lib.handle,.55,1.1,-.02);
-        g.add(cab);
-      }
-      // The Main Hall is the most furnished area: mahogany sofas, framed
-      // portraits and brass room plaques contrast with the otherwise empty rooms.
-      for(let i=0;i<3;i++){
-        const x=this.originX+size*(.2+i*.3),z=this.originZ+size*.22,sofa=new THREE.Group();
-        sofa.position.set(x,0,z);
-        box(sofa,new THREE.BoxGeometry(2.35,.48,.82),lib.mahogany,0,.48,0);
-        box(sofa,new THREE.BoxGeometry(2.35,.62,.22),lib.officeWood,0,.92,-.31);
-        for(const sx of [-.98,.98])box(sofa,new THREE.BoxGeometry(.28,.72,.82),lib.mahogany,sx,.72,0);
-        g.add(sofa);
-        const picture=new THREE.Group();picture.position.set(x,2.35,z-1.2);
-        box(picture,new THREE.BoxGeometry(.92,.72,.08),lib.hotelGold,0,0,0);
-        box(picture,new THREE.BoxGeometry(.76,.56,.035),lib.mahogany,0,0,.055);g.add(picture);
-      }
-      for(let i=0;i<4;i++){
-        const x=this.originX+size*(.12+i*.22),z=this.originZ+size*.42,plaque=new THREE.Group();
-        plaque.position.set(x,2.0,z);box(plaque,new THREE.BoxGeometry(.48,.22,.045),lib.hotelGold,0,0,0);
-        box(plaque,new THREE.BoxGeometry(.31,.035,.055),lib.mahogany,0,0,.03);g.add(plaque);
-      }
-      // Rare antique cage elevator landmark.
-      if(cycleHash(this.seedKey(),this.cx,this.cz+0x51)<.34){
-        const ex=this.originX+size*.82,ez=this.originZ+size*.28,elevator=new THREE.Group();elevator.position.set(ex,0,ez);
-        for(const x of [-1.05,1.05])for(const z of [-1.05,1.05]){
-          const post=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,3.6,8),lib.hotelGold);post.position.set(x,1.8,z);elevator.add(post);
-        }
-        for(const y of [.35,1.2,2.05,2.9])for(const x of [-1,0,1])box(elevator,new THREE.BoxGeometry(.045,.045,2.05),lib.hotelGold,x,y,0);
-        box(elevator,new THREE.BoxGeometry(1.9,.12,1.9),lib.mahogany,0,.12,0);g.add(elevator);
-      }
+      const hotelMainHall=this.zone==="main-hall",hotelPipeGallery=this.zone==="pipe-gallery",hotelBoilerRoom=this.zone==="boiler-room";
+      const centerX=this.originX+size*.5,centerZ=this.originZ+size*.5;
+      let receptionCount=0,lobbySconceCount=0,luggageCartCount=0,runnerCount=0,boilerCount=0,pipeCount=0,boilerLightCount=0;
       const ballroom=this.rooms.find(room=>room.type==="beverly");
-      const chandelier=new THREE.Group();
-      chandelier.position.set(ballroom?this.originX+(ballroom.x+ballroom.w/2)*cell:this.originX+size/2,level.wallHeight-.48,ballroom?this.originZ+(ballroom.z+ballroom.h/2)*cell:this.originZ+size/2);
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(1.0,.055,8,28),lib.handle);ring.rotation.x=Math.PI/2;chandelier.add(ring);
-      for(let i=0;i<6;i++){
-        const a=i/6*Math.PI*2;
-        const bulb=new THREE.Mesh(new THREE.SphereGeometry(.12,8,6),lib.light);bulb.position.set(Math.cos(a),-.2,Math.sin(a));chandelier.add(bulb);
+      const addHotelPipe=(start,end,radius=.12,material=lib.metal)=>{
+        const direction=new THREE.Vector3(end.x-start.x,end.y-start.y,end.z-start.z),length=direction.length();
+        if(length<.1)return;
+        const pipe=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(radius,radius,length,10),material),material);
+        pipe.position.set((start.x+end.x)*.5,(start.y+end.y)*.5,(start.z+end.z)*.5);
+        pipe.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
+        g.add(pipe);pipeCount++;
+      };
+      const addHotelSconce=(x,z,yaw=0)=>{
+        const sconce=new THREE.Group();sconce.position.set(x,2.9,z);sconce.rotation.y=yaw;
+        box(sconce,new THREE.BoxGeometry(.18,.42,.15),lib.hotelGold,0,0,.08);
+        box(sconce,new THREE.BoxGeometry(.42,.2,.28),lib.officeWood,0,.16,.18);
+        const bulb=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),lib.orangeLight);bulb.position.set(0,.12,.3);sconce.add(bulb);
+        box(sconce,new THREE.ConeGeometry(.25,.34,8),lib.hotelGold,0,-.17,.3);
+        g.add(sconce);
+        this.lightSources.push({position:new THREE.Vector3(x,3.0,z+.3),color:0xffc98e,baseIntensity:46,intensity:46,distance:15,decay:2});
+        lobbySconceCount++;
+      };
+
+      if(hotelMainHall){
+        // A real front-desk landmark anchors the Main Hall at the start.
+        const reception=new THREE.Group();reception.position.set(centerX,0,centerZ+size*.23);
+        box(reception,new THREE.BoxGeometry(12.8,1.1,2.0),lib.mahogany,0,.88,0);
+        box(reception,new THREE.BoxGeometry(13.1,.16,2.25),lib.hotelGold,0,1.48,0);
+        box(reception,new THREE.BoxGeometry(12.5,.72,.18),lib.officeWood,0,.88,-1.08);
+        for(let panel=0;panel<5;panel++){
+          const x=-5.3+panel*2.65;
+          box(reception,new THREE.BoxGeometry(2.1,.54,.08),lib.hotelGold,x,.86,-1.18);
+          box(reception,new THREE.BoxGeometry(1.84,.35,.045),lib.mahogany,x,.86,-1.235);
+        }
+        box(reception,new THREE.BoxGeometry(1.1,.14,.8),lib.mahogany,-3.7,1.64,-.2);
+        const guestBook=box(reception,new THREE.BoxGeometry(.68,.075,.46),lib.officeWood,-3.6,1.75,-.2);
+        guestBook.rotation.y=-.18;
+        const deskBell=new THREE.Mesh(new THREE.SphereGeometry(.11,10,8),lib.hotelGold);deskBell.position.set(3.9,1.65,-.15);reception.add(deskBell);
+        g.add(reception);receptionCount++;
+
+        // The old carpet runner leads from the lobby into the hotel wing.
+        const runner=new THREE.Mesh(new THREE.BoxGeometry(5.4,.035,size*.53),lib.mahogany);
+        runner.position.set(centerX,.025,centerZ-size*.06);g.add(runner);runnerCount++;
+        for(let side=0;side<2;side++)for(let i=0;i<6;i++){
+          const x=centerX+(side===0?-1:1)*(size*.42),z=this.originZ+size*(.12+i*.14);
+          addHotelSconce(x,z,side===0?Math.PI/2:-Math.PI/2);
+        }
+
+        // Luggage cart with brass frame, wheels and stacked trunks.
+        const cart=new THREE.Group();cart.position.set(centerX+size*.24,0,centerZ+size*.12);
+        for(const x of [-.55,.55]){
+          const post=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,2.2,8),lib.hotelGold);post.position.set(x,1.1,0);cart.add(post);
+          const wheel=new THREE.Mesh(new THREE.TorusGeometry(.22,.055,8,16),lib.dark);wheel.rotation.y=Math.PI/2;wheel.position.set(x,.24,0);cart.add(wheel);
+        }
+        box(cart,new THREE.BoxGeometry(1.35,.12,.9),lib.hotelGold,0,.28,0);
+        box(cart,new THREE.BoxGeometry(.94,.58,.72),lib.mahogany,0,.68,0);
+        box(cart,new THREE.BoxGeometry(.82,.34,.62),lib.officeWood,0,1.15,0);
+        g.add(cart);luggageCartCount++;
       }
-      g.add(chandelier);
-      this.lightSources.push({position:chandelier.position.clone(),color:0xffd6a0,baseIntensity:24,intensity:24,distance:14,decay:2});
-      if(ballroom){
-        const table=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(1.35,1.25,.24,24),lib.officeWood),lib.officeWood);table.position.set(chandelier.position.x,.92,chandelier.position.z);g.add(table);
-        for(let i=0;i<4;i++){
-          const a=i/4*Math.PI*2,x=chandelier.position.x+Math.cos(a)*2.05,z=chandelier.position.z+Math.sin(a)*2.05;
-          const chair=new THREE.Group();chair.position.set(x,0,z);
-          box(chair,new THREE.BoxGeometry(.72,.12,.72),lib.officeWood,0,.62,0);
-          box(chair,new THREE.BoxGeometry(.72,.82,.12),lib.officeWood,0,1.05,-.31);
+
+      if(hotelMainHall||this.zone==="guest-wing"){
+        const tableCount=hotelMainHall?4:6;
+        for(let i=0;i<tableCount;i++){
+          const x=this.originX+size*(.16+rng.next()*.68),z=this.originZ+size*(.18+rng.next()*.64);
+          const table=new THREE.Group();table.position.set(x,0,z);
+          box(table,new THREE.BoxGeometry(2.2,.14,.82),lib.officeWood,0,.82,0);
+          for(const sx of [-.9,.9])for(const sz of [-.27,.27])box(table,new THREE.BoxGeometry(.09,.8,.09),lib.officeWood,sx,.4,sz);
+          box(table,new THREE.BoxGeometry(.34,.44,.34),lib.trim,.62,1.1,0);
+          const lamp=box(table,new THREE.CylinderGeometry(.11,.16,.34,10),lib.orangeLight,.62,1.48,0);
+          lamp.userData.light=true;g.add(table);
+        }
+        const chairCount=hotelMainHall?8:12;
+        for(let i=0;i<chairCount;i++){
+          const x=this.originX+size*(.14+rng.next()*.72),z=this.originZ+size*(.14+rng.next()*.72);
+          const chair=new THREE.Group();chair.position.set(x,0,z);chair.rotation.y=rng.next()*Math.PI*2;
+          box(chair,new THREE.BoxGeometry(.62,.1,.62),lib.officeWood,0,.52,0);
+          box(chair,new THREE.BoxGeometry(.62,.7,.1),lib.officeWood,0,.9,-.26);
+          for(const [cx,cz] of [[-.22,-.22],[.22,-.22],[-.22,.22],[.22,.22]])box(chair,new THREE.BoxGeometry(.07,.5,.07),lib.officeWood,cx,.25,cz);
           g.add(chair);
         }
-        for(let i=0;i<12;i++)box(g,new THREE.BoxGeometry(.12,.035,.12),lib.trim,chandelier.position.x- .8+(i%4)*.52,1.07,chandelier.position.z-.28+Math.floor(i/4)*.28);
       }
-      if(cycleHash(this.seedKey(),this.cx*7+this.cz*3,0xB01)<.18){
-        const boiler=new THREE.Group();boiler.position.set(this.originX+size*.72,0,this.originZ+size*.72);
-        const tank=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(1.0,1.0,3.1,16),lib.rustMetal),lib.rustMetal);tank.position.y=1.58;boiler.add(tank);
-        const cap=new THREE.Mesh(tileGeometryUV(new THREE.SphereGeometry(1.0,12,8,0,Math.PI*2,0,Math.PI/2),lib.metal),lib.metal);cap.position.y=3.13;boiler.add(cap);
-        for(let pipe=0;pipe<3;pipe++){
-          const tube=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(.11,.11,3.8,10),lib.metal),lib.metal);tube.rotation.z=Math.PI/2;tube.position.set(0,2.6,-1.15+pipe*.48);boiler.add(tube);
+
+      if(hotelMainHall){
+        // Framed portraits, brass room-number plaques and the Beverly Room sign.
+        for(let i=0;i<5;i++){
+          const x=this.originX+size*(.14+i*.18),z=this.originZ+size*.12,picture=new THREE.Group();picture.position.set(x,2.45,z);
+          box(picture,new THREE.BoxGeometry(.94,.78,.08),lib.hotelGold,0,0,0);
+          box(picture,new THREE.BoxGeometry(.78,.62,.035),lib.mahogany,0,0,.055);
+          box(picture,new THREE.BoxGeometry(.62,.46,.02),lib.officeWood,0,0,.08);
+          g.add(picture);
         }
-        g.add(boiler);this.lightSources.push({position:new THREE.Vector3(boiler.position.x,2.2,boiler.position.z),color:0xff9a55,baseIntensity:5,intensity:5,distance:9,decay:2});
+        const plaque=new THREE.Group();plaque.position.set(centerX,2.15,this.originZ+size*.48);
+        box(plaque,new THREE.BoxGeometry(2.6,.42,.08),lib.hotelGold,0,0,0);
+        box(plaque,new THREE.BoxGeometry(2.32,.25,.035),lib.mahogany,0,0,.055);
+        g.add(plaque);
       }
+
+      if(ballroom){
+        const bx=this.originX+(ballroom.x+ballroom.w/2)*cell,bz=this.originZ+(ballroom.z+ballroom.h/2)*cell;
+        const chandelier=new THREE.Group();chandelier.position.set(bx,level.wallHeight-.28,bz);
+        const ring=new THREE.Mesh(new THREE.TorusGeometry(1.55,.075,10,36),lib.hotelGold);ring.rotation.x=Math.PI/2;chandelier.add(ring);
+        for(let i=0;i<8;i++){
+          const angle=i/8*Math.PI*2;
+          const chain=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,1.5,6),lib.hotelGold);chain.position.set(Math.cos(angle)*1.35,-.82,Math.sin(angle)*1.35);chandelier.add(chain);
+          const bulb=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),lib.orangeLight);bulb.position.set(Math.cos(angle)*1.35,-1.58,Math.sin(angle)*1.35);chandelier.add(bulb);
+        }
+        g.add(chandelier);
+        this.lightSources.push({position:new THREE.Vector3(bx,3.9,bz),color:0xffd6a0,baseIntensity:100,intensity:100,distance:28,decay:2});
+        // Ballroom table and four seating clusters under the chandelier.
+        for(let tableIndex=0;tableIndex<3;tableIndex++){
+          const angle=tableIndex/3*Math.PI*2,tx=bx+Math.cos(angle)*7,tz=bz+Math.sin(angle)*7;
+          const table=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(1.15,1.1,.18,20),lib.officeWood),lib.officeWood);
+          table.position.set(tx,.92,tz);g.add(table);
+          for(let chairIndex=0;chairIndex<4;chairIndex++){
+            const a=chairIndex/4*Math.PI*2,cx=tx+Math.cos(a)*1.85,cz=tz+Math.sin(a)*1.85;
+            const chair=new THREE.Group();chair.position.set(cx,0,cz);
+            box(chair,new THREE.BoxGeometry(.64,.12,.64),lib.officeWood,0,.62,0);
+            box(chair,new THREE.BoxGeometry(.64,.76,.12),lib.mahogany,0,1.03,-.28);g.add(chair);
+          }
+        }
+        this.group.userData.level5BeverlyRoomCount=1;
+      }else this.group.userData.level5BeverlyRoomCount=0;
+
+      if(hotelPipeGallery||hotelBoilerRoom){
+        // Overhead steam mains and branch pipes guide players from the guest
+        // wing toward the plant. Pipe supports are spaced along the main runs.
+        const pipeY=hotelPipeGallery?4.35:5.25;
+        for(const side of [-1,1]){
+          const x=centerX+side*4.5;
+          addHotelPipe({x,y:pipeY,z:this.originZ+4},{x,y:pipeY,z:this.originZ+size-4},hotelPipeGallery?.16:.2,lib.rustMetal);
+          for(let run=0;run<6;run++){
+            const z=this.originZ+size*(.12+run*.14);
+            addHotelPipe({x,y:pipeY,z},{x:x+side*2.2,y:pipeY-.1,z},.12,lib.metal);
+            box(g,new THREE.BoxGeometry(.28,.2,.28),lib.hotelGold,x,pipeY+.12,z);
+            const wheel=new THREE.Mesh(new THREE.TorusGeometry(.24,.055,8,16),lib.hotelGold);
+            wheel.position.set(x+side*2.1,pipeY-.48,z);g.add(wheel);
+            const spoke=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.48,8),lib.hotelGold);spoke.position.copy(wheel.position);spoke.rotation.z=Math.PI/2;g.add(spoke);
+          }
+        }
+        for(let support=0;support<8;support++){
+          const z=this.originZ+size*(.1+support*.115);
+          for(const x of [centerX-6,centerX+6])box(g,new THREE.BoxGeometry(.14,1.1,.14),lib.rustMetal,x,pipeY-.55,z);
+          box(g,new THREE.BoxGeometry(13,.14,.18),lib.rustMetal,centerX,pipeY-1.1,z);
+        }
+      }
+
+      if(hotelBoilerRoom){
+        const boilers=[-26,0,26];
+        const up=new THREE.Vector3(0,1,0);
+        for(let index=0;index<boilers.length;index++){
+          const x=centerX+boilers[index],z=centerZ+18,boiler=new THREE.Group();boiler.position.set(x,0,z);
+          const tank=new THREE.Mesh(tileGeometryUV(new THREE.CylinderGeometry(2.1,2.1,4.25,20,1),lib.rustMetal),lib.rustMetal);
+          tank.position.y=2.15;boiler.add(tank);
+          const cap=new THREE.Mesh(tileGeometryUV(new THREE.SphereGeometry(2.1,16,10,0,Math.PI*2,0,Math.PI/2),lib.metal),lib.metal);cap.position.y=4.28;boiler.add(cap);
+          for(const y of [.72,2.0,3.35]){
+            const band=new THREE.Mesh(new THREE.TorusGeometry(2.12,.085,8,24),lib.hotelGold);band.rotation.x=Math.PI/2;band.position.y=y;boiler.add(band);
+          }
+          box(boiler,new THREE.BoxGeometry(1.28,1.4,.12),lib.dark,0,1.55,-2.12);
+          box(boiler,new THREE.BoxGeometry(1.12,1.24,.08),lib.rustMetal,0,1.55,-2.2);
+          const gauge=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.13,16),lib.hotelGold);gauge.rotation.x=Math.PI/2;gauge.position.set(.82,3.45,-2.08);boiler.add(gauge);
+          const gaugeFace=new THREE.Mesh(new THREE.CircleGeometry(.19,16),lib.light);gaugeFace.position.set(.82,3.45,-2.16);boiler.add(gaugeFace);
+          g.add(boiler);boilerCount++;
+          const half=3.2;this.collisionSegments.push(
+            {x1:x-half,z1:z-half,x2:x+half,z2:z-half},
+            {x1:x+half,z1:z-half,x2:x+half,z2:z+half},
+            {x1:x+half,z1:z+half,x2:x-half,z2:z+half},
+            {x1:x-half,z1:z+half,x2:x-half,z2:z-half}
+          );
+          addHotelPipe({x,y:4.35,z:z-1.9},{x,y:5.25,z:z-1.9},.18,lib.rustMetal);
+          this.lightSources.push({position:new THREE.Vector3(x,4.4,z-3.4),color:0xffa05d,baseIntensity:95,intensity:95,distance:20,decay:2});
+          boilerLightCount++;
+        }
+        addHotelPipe({x:centerX-34,y:5.25,z:centerZ-2},{x:centerX+34,y:5.25,z:centerZ-2},.24,lib.rustMetal);
+        addHotelPipe({x:centerX-34,y:5.25,z:centerZ+38},{x:centerX+34,y:5.25,z:centerZ+38},.24,lib.rustMetal);
+        for(let branch=0;branch<6;branch++){
+          const x=centerX-30+branch*12;
+          addHotelPipe({x,y:5.25,z:centerZ-2},{x,y:5.25,z:centerZ+38},.14,lib.metal);
+        }
+      }
+
+      // Service boiler rooms have a distinct amber work-light rhythm; guest
+      // halls keep warmer and dimmer sconces.
+      if(hotelMainHall||this.zone==="guest-wing"){
+        for(let i=0;i<2;i++){
+          const x=this.originX+size*(.25+i*.5),z=this.originZ+size*.42;
+          const lamp=new THREE.Group();lamp.position.set(x,0,z);
+          box(lamp,new THREE.BoxGeometry(.18,3.3,.18),lib.hotelGold,0,1.65,0);
+          const shade=new THREE.Mesh(new THREE.ConeGeometry(.48,.55,12),lib.hotelGold);shade.position.set(0,3.25,0);lamp.add(shade);
+          const bulb=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),lib.orangeLight);bulb.position.set(0,2.98,0);lamp.add(bulb);g.add(lamp);
+          this.lightSources.push({position:new THREE.Vector3(x,3.0,z),color:0xffc98e,baseIntensity:42,intensity:42,distance:14,decay:2});
+          lobbySconceCount++;
+        }
+      }
+
+      this.group.userData.level5Zone=this.zone;
+      this.group.userData.level5ReceptionCount=receptionCount;
+      this.group.userData.level5LobbySconceCount=lobbySconceCount;
+      this.group.userData.level5LuggageCartCount=luggageCartCount;
+      this.group.userData.level5RunnerCount=runnerCount;
+      this.group.userData.level5BoilerCount=boilerCount;
+      this.group.userData.level5PipeCount=pipeCount;
+      this.group.userData.level5BoilerLightCount=boilerLightCount;
+      this.group.userData.level5BeverlyRoomCount=this.group.userData.level5BeverlyRoomCount??0;
     }else if(level.id==="6"){
       // Lights Out: outdoor barren mountain / tundra under perpetual night.
       // No indoor walls — ridgelines, rock outcrops, sparse dead scrub, moon-only light.

@@ -187,8 +187,8 @@ export const LEVELS = {
     batteryChance: 0.12,
     objective: "Find the Beverly Room, then follow the boiler pipes to the service stair.",
     safe: false,
-    ambientIntensity: 0.22,
-    fogDensity: 0.0035
+    ambientIntensity: 0.27,
+    fogDensity: 0.0038
   },
   "6": {
     id: "6",
