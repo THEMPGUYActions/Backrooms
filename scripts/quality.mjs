@@ -404,7 +404,7 @@ async function checkLevelEnvironment(){
   if(!game.includes('this.level.id==="4"?null:new THREE.FogExp2'))fail("Level 4 must not be affected by scene fog");
   if(game.includes("0x142b36"))fail("Level 7 surface fog must not be reset to the old near-black tint each frame");
   if(!game.includes('["1","2","3","4","6","7","8","9","10"].includes(level.id)'))fail("Generic fluorescent fixtures must be excluded from levels with authored lighting layouts");
-  for(const token of ["const grainHeadGeometry=new THREE.BufferGeometry()","new THREE.InstancedMesh(grainHeadGeometry,lib.wheatHead,cropCount)","level10CropCount=count","level10TreeCount=treeCount","const treePositions=[],treeSpacing=20,treeRowSpacing=160","const cropBlocked=(x,z)=>"]){
+  for(const token of ["const grainHeadGeometry=new THREE.BufferGeometry()","new THREE.InstancedMesh(grainHeadGeometry,lib.wheatHead,cropCount)","level10CropCount=count","level10TreeCount=treeCount","const treePositions=[],treeSpacing=20,treeRowSpacing=160","const hedgePositions=[],hedgeSpacing=2.8","const edgeMargin=.08","new THREE.DodecahedronGeometry(1,1)","const pathSpacing=320,pathXs=[],pathZs=[]","level10TireTrackCount=tireTrackCount","level10GrassPathCount=grassPathCount","const cropBlocked=(x,z)=>"]){
     if(!game.includes(token))fail("Level 10 merged grain-head, crop-clearance or seam-matched farm layout missing: "+token);
   }
   if(game.includes("cropCount*8")||game.includes("cropCount*6")||game.includes("const kernels=new THREE.InstancedMesh")||game.includes("const awns=new THREE.InstancedMesh"))fail("Level 10 must keep grain kernels and awns inside the shared instanced head geometry");
@@ -468,7 +468,7 @@ async function checkStartupAndLevelPresentation(){
   if(!game.includes("ensureAroundBudgeted(p.x,p.z,2)")||!game.includes("ensureAroundBudgeted(x,z,budget=2)")||!game.includes("const maxBuilds=Math.max(1,Math.floor(budget)||1)")||!game.includes("if(!options.deferChunkStreaming)this.world.ensureAround(this.player.position.x,this.player.position.z)")||!game.includes('this.setLevel(id,{deferChunkStreaming:true})'))fail("Runtime chunk streaming must build a bounded number of chunks per frame and prioritize the destination chunk");
   if(!admin.includes("const targetWorldSize=level.cellSize*(level.gridSize||16)")||!admin.includes("deferChunkStreaming:true"))fail("Admin teleports must compute Manila coordinates in the destination level and defer full-radius generation");
   if(!admin.includes("await this.game.world.ensureAroundAsync(x,z)")||!admin.includes("this.game.world.ensureAroundBudgeted(x,z,2)")||!admin.includes("const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec,deferChunkStreaming:true})"))fail("Admin teleports must use target-first, budgeted/async destination streaming");
-  if(!sw.includes("backrooms-assets-v77"))fail("Service-worker cache version must change when startup and scene bundles change");
+  if(!sw.includes("backrooms-assets-v78"))fail("Service-worker cache version must change when startup and scene bundles change");
   for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
     if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }

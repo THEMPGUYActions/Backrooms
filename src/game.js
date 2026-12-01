@@ -2389,7 +2389,10 @@ class Chunk{
     }else if(level.id==="10"){
       const rng=new RNG(this.seedKey()^0x10c0),featureRng=new RNG(this.seedKey()^0x10f3);
       const centerX=this.originX+size*.5,centerZ=this.originZ+size*.5;
-      const roadWidth=4.2,roadMargin=3.0;
+      const roadTrackWidth=.72,roadTrackOffset=1.1,centerGrassWidth=1.0,roadMargin=2.25,edgeMargin=.08;
+      const pathSpacing=320,pathXs=[],pathZs=[];
+      for(let x=Math.ceil(this.originX/pathSpacing)*pathSpacing;x<this.originX+size-.01;x+=pathSpacing)pathXs.push(x);
+      for(let z=Math.ceil(this.originZ/pathSpacing)*pathSpacing;z<this.originZ+size-.01;z+=pathSpacing)pathZs.push(z);
 
       // Global-coordinate tree rows make the tree lines continue cleanly
       // across chunk edges rather than restarting a local seven-tree pattern.
@@ -2400,6 +2403,19 @@ class Chunk{
         for(let z=firstTreeZ;z<this.originZ+size-.01;z+=treeSpacing){
           treePositions.push({x,z,scale:.85+featureRng.next()*.3});
         }
+      }
+
+      // Shrub hedges divide the fields into plots. Each chunk owns its west
+      // and north hedge segment; global spacing and coordinates make the
+      // adjoining segments meet without duplicate overlapping instances.
+      const hedgePositions=[],hedgeSpacing=2.8;
+      for(let z=Math.ceil(this.originZ/hedgeSpacing)*hedgeSpacing;z<this.originZ+size-.01;z+=hedgeSpacing){
+        const variation=cycleHash(this.game.seed^Math.round(this.originX*10),Math.round(z*10),0x10d1);
+        hedgePositions.push({x:this.originX,z,axis:"z",scale:.92+variation*.16});
+      }
+      for(let x=Math.ceil(this.originX/hedgeSpacing)*hedgeSpacing;x<this.originX+size-.01;x+=hedgeSpacing){
+        const variation=cycleHash(this.game.seed^Math.round(x*10),Math.round(this.originZ*10),0x10d2);
+        hedgePositions.push({x,z:this.originZ,axis:"x",scale:.92+variation*.16});
       }
 
       const pondSpecs=[
@@ -2413,7 +2429,9 @@ class Chunk{
       const barnCellX=exitBarn?this.exit.x:Math.floor(cells*.68),barnCellZ=exitBarn?this.exit.z:Math.floor(cells*.64);
       const barnSpec=barnEnabled?{x:this.originX+(barnCellX+.5)*cell,z:this.originZ+(barnCellZ+.5)*cell}:null;
       const cropBlocked=(x,z)=>{
-        if(Math.abs(x-centerX)<roadMargin||Math.abs(z-centerZ)<roadMargin)return true;
+        if(pathXs.some(pathX=>Math.abs(x-pathX)<roadMargin)||pathZs.some(pathZ=>Math.abs(z-pathZ)<roadMargin))return true;
+        const hedgeClearance=1.75;
+        if(x-this.originX<hedgeClearance||this.originX+size-x<hedgeClearance||z-this.originZ<hedgeClearance||this.originZ+size-z<hedgeClearance)return true;
         for(const tree of treePositions)if(Math.hypot(x-tree.x,z-tree.z)<2.0*tree.scale)return true;
         for(const pond of pondSpecs)if(Math.hypot(x-pond.x,z-pond.z)<pond.radius+1.4)return true;
         if(shedSpec&&Math.abs(x-shedSpec.x)<4.7&&Math.abs(z-shedSpec.z)<4.1)return true;
@@ -2460,7 +2478,7 @@ class Chunk{
       const dummy=new THREE.Object3D(),grainColor=new THREE.Color(),stalkColor=new THREE.Color();
       let count=0,blockedCropSamples=0;
       for(let i=0;i<cropCount;i++){
-        const x=this.originX+.4+rng.next()*(size-.8),z=this.originZ+.4+rng.next()*(size-.8);
+        const x=this.originX+edgeMargin+rng.next()*(size-edgeMargin*2),z=this.originZ+edgeMargin+rng.next()*(size-edgeMargin*2);
         if(cropBlocked(x,z)){blockedCropSamples++;continue}
         const height=1.0+rng.next()*.58,lean=(rng.next()-.5)*.22,heading=rng.next()*Math.PI*2;
         dummy.position.set(x,height*.5,z);dummy.rotation.set(Math.sin(heading)*lean,heading,Math.cos(heading)*lean);
@@ -2490,9 +2508,45 @@ class Chunk{
       }
       trunks.instanceMatrix.needsUpdate=true;crowns.instanceMatrix.needsUpdate=true;g.add(trunks,crowns);
 
-      // Cross-field tracks meet at the centre of the chunk and line up with its neighbours.
-      box(g,new THREE.BoxGeometry(size,.045,roadWidth),lib.farmDirt,centerX,.014,centerZ);
-      box(g,new THREE.BoxGeometry(roadWidth,.045,size),lib.farmDirt,centerX,.016,centerZ);
+      // Short overlapping shrub forms make a continuous plot boundary. Their
+      // height remains consistent while species-like widths vary slightly.
+      const shrubs=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,1),lib.treeLeaves,hedgePositions.length),shrubDummy=new THREE.Object3D(),shrubColor=new THREE.Color();
+      for(let i=0;i<hedgePositions.length;i++){
+        const hedge=hedgePositions[i],scale=hedge.scale;
+        shrubDummy.position.set(hedge.x,.74,hedge.z);
+        shrubDummy.rotation.set(0,hedge.axis==="z"?Math.PI/2:0,0);
+        shrubDummy.scale.set(1.35*scale,.78,.86*scale);
+        shrubDummy.updateMatrix();shrubs.setMatrixAt(i,shrubDummy.matrix);
+        shrubColor.setHSL(.235+featureRng.next()*.035,.25,.22+featureRng.next()*.04);
+        shrubs.setColorAt(i,shrubColor);
+      }
+      shrubs.instanceMatrix.needsUpdate=true;shrubs.computeBoundingSphere();g.add(shrubs);
+
+      // Paths are tire ruts with an unplanted grass median. Their global 320 m
+      // grid is independent of chunk origins, so each streamed segment joins
+      // its neighbor instead of drawing another cross at every chunk center.
+      let tireTrackCount=0,grassPathCount=0;
+      const grassArmLength=(size-centerGrassWidth)*.5;
+      for(const pathZ of pathZs){
+        for(const offset of [-roadTrackOffset,roadTrackOffset]){
+          box(g,new THREE.BoxGeometry(size,.045,roadTrackWidth),lib.farmDirt,centerX,.02,pathZ+offset);
+          tireTrackCount++;
+        }
+        box(g,new THREE.BoxGeometry(grassArmLength,.018,centerGrassWidth),lib.lawn,centerX-(centerGrassWidth*.5+grassArmLength*.5),.011,pathZ);
+        box(g,new THREE.BoxGeometry(grassArmLength,.018,centerGrassWidth),lib.lawn,centerX+(centerGrassWidth*.5+grassArmLength*.5),.011,pathZ);
+        box(g,new THREE.BoxGeometry(centerGrassWidth,.018,centerGrassWidth),lib.lawn,centerX,.011,pathZ);
+        grassPathCount++;
+      }
+      for(const pathX of pathXs){
+        for(const offset of [-roadTrackOffset,roadTrackOffset]){
+          box(g,new THREE.BoxGeometry(roadTrackWidth,.045,size),lib.farmDirt,pathX+offset,.02,centerZ);
+          tireTrackCount++;
+        }
+        box(g,new THREE.BoxGeometry(centerGrassWidth,.018,grassArmLength),lib.lawn,pathX,.012,centerZ-(centerGrassWidth*.5+grassArmLength*.5));
+        box(g,new THREE.BoxGeometry(centerGrassWidth,.018,grassArmLength),lib.lawn,pathX,.012,centerZ+(centerGrassWidth*.5+grassArmLength*.5));
+        box(g,new THREE.BoxGeometry(centerGrassWidth,.018,centerGrassWidth),lib.lawn,pathX,.012,centerZ);
+        grassPathCount++;
+      }
       for(const pondSpec of pondSpecs){
         const pond=new THREE.Mesh(new THREE.CircleGeometry(pondSpec.radius,28),lib.water.clone());
         pond.rotation.x=-Math.PI/2;pond.position.set(pondSpec.x,.022,pondSpec.z);
@@ -2543,8 +2597,12 @@ class Chunk{
       g.userData.level10CropInstanceCount=count*2;
       g.userData.level10BlockedCropSamples=blockedCropSamples;
       g.userData.level10TreeCount=treeCount;
+      g.userData.level10ShrubCount=hedgePositions.length;
+      g.userData.level10CropEdgeMargin=edgeMargin;
+      g.userData.level10TireTrackCount=tireTrackCount;
+      g.userData.level10GrassPathCount=grassPathCount;
       g.userData.level10PondCount=pondSpecs.length;
-      g.userData.level10RoadCount=2;
+      g.userData.level10RoadCount=pathXs.length+pathZs.length;
       g.userData.level10ShedCount=shedSpec?1:0;
       g.userData.level10BarnCount=barnSpec?1:0;
     }else if(level.id==="37"){
