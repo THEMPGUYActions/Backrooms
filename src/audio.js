@@ -539,6 +539,13 @@ export class AudioDirector{
     source.start(0,offset);
     return playback.duration;
   }
+  cameramanDeath(){
+    if(!this.ready)return;
+    // Original low-frequency signal, intentionally unlike the game's jumpscare cue.
+    this.tone(39,4.1,"sine",.105);
+    this.tone(53,3.7,"triangle",.052);
+    this.noise(3.2,.012,145);
+  }
   getCameramanAlertEffect(dt){
     let shake=0,blur=0;
     for(const playback of this.cameramanAlertPlaybacks){

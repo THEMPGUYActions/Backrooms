@@ -6,7 +6,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { InputManager } from "./input.js?v=20261120-level7-ocean-sky-swim1";
 import { Level1Reflection } from "./level1-wet.js?v=20261120-level7-ocean-sky-swim1";
-import { AudioDirector } from "./audio.js?v=20261203-cameraman-accurate1";
+import { AudioDirector } from "./audio.js?v=20261203-cameraman-accurate2";
 import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs2";
 import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs2";
 import { EntityModelLibrary } from "./entity-models.js?v=20261024-bacteria-roof3";
@@ -30,6 +30,7 @@ const VHSShader={
     tracking:{value:.24},
     fear:{value:0},
     alertBlur:{value:0},
+    deathEclipse:{value:0},
     resolution:{value:new THREE.Vector2(1,1)}
   },
   vertexShader:`varying vec2 vUv;
@@ -40,6 +41,7 @@ const VHSShader={
     uniform float tracking;
     uniform float fear;
     uniform float alertBlur;
+    uniform float deathEclipse;
     uniform vec2 resolution;
     varying vec2 vUv;
     out vec4 backroomsFragColor;
@@ -110,6 +112,8 @@ const VHSShader={
       vec2 edge=abs(vUv-.5)*2.0;
       float vignette=1.0-smoothstep(.55,1.0,max(edge.x,edge.y));
       c*=mix(.7,1.0,vignette);
+      float eclipseMask=1.0-smoothstep(deathEclipse,deathEclipse+.035,length(p));
+      c*=eclipseMask;
 
       backroomsFragColor=vec4(max(c,0.0),1.0);
     }`
@@ -5013,7 +5017,7 @@ class EntityManager{
         // The forcefield is spherical and deliberately checks through walls.
         if(e.alerted&&!this.game.admin?.god){
           const dy=p.position.y-(e.group.position.y+1.45);
-          if(Math.hypot(dx,dy,dz)<=e.auraRadius){this.game.die("THE CAMERAMAN'S SCREECH CAUGHT YOU.");continue}
+          if(Math.hypot(dx,dy,dz)<=e.auraRadius){this.game.die("THE CAMERAMAN'S SCREECH CAUGHT YOU.","cameraman");continue}
         }
       }
       if(this.game.level.id==="3"&&e.squadId&&(visible||heard)){
@@ -5119,7 +5123,9 @@ class EntityManager{
       }
       if(def.behavior==="light"&&light&&d<8)this.game.triggerFear(.01);
       if(d<def.attack&&!this.game.admin?.god&&(e.state==="chase"||e.type==="cameraman")){
-        this.game.die("THE "+def.label.toUpperCase()+" FOUND YOU.");continue;
+        if(e.type==="cameraman")this.game.die("THE CAMERAMAN CAUGHT YOU.","cameraman");
+        else this.game.die("THE "+def.label.toUpperCase()+" FOUND YOU.");
+        continue;
       }
       if(e.state==="chase"&&e.cool<=0){this.game.triggerFear(.035);e.cool=.8}
       if(e.type==="cameraman"&&e.state==="observe"){
@@ -5553,7 +5559,7 @@ export class BackroomsGame{
   restart(){
     document.getElementById("death").classList.add("hidden");document.getElementById("ending").classList.add("hidden");document.getElementById("pause").classList.add("hidden");
     this.seed=(Math.random()*2147483647)|0;this.levelId="0";this.setLevel("0");this.player.reset();this.world.ensureAround(0,0);const requested=this.world.level0SpawnPoint(),spawn=this.world.findSafeSpawn(requested.x,requested.z,.46);this.player.position.set(spawn.x,this.player.eyeY,spawn.z);
-    this.running=true;this.paused=false;this.dead=false;this.deathSequenceActive=false;this.deathSequenceTime=0;this.introActive=false;this.syncPageTitle();document.getElementById("hud").classList.remove("hidden");
+    this.running=true;this.paused=false;this.dead=false;this.deathSequenceActive=false;this.deathSequenceTime=0;this.deathSequenceType="normal";this.deathCameraStartY=null;if(this.vhsPass)this.vhsPass.uniforms.deathEclipse.value=0;this.introActive=false;this.syncPageTitle();document.getElementById("hud").classList.remove("hidden");
     const mobileControls=document.getElementById("mobile-controls");
     if(this.isTouchLayout()){
       mobileControls?.classList.remove("hidden");
@@ -5649,12 +5655,15 @@ export class BackroomsGame{
   }
   reachExit(){if(this.level.next)this.changeLevel(this.level.next);else this.ending()}
   ending(){this.paused=true;this.running=false;this.syncPageTitle();document.getElementById("hud").classList.add("hidden");document.getElementById("ending").classList.remove("hidden");document.exitPointerLock?.()}
-  die(copy){
-    // Horror death sequence: jumpscare + analog tape death, no generic text menu.
+  die(copy,cause="normal"){
+    // Cameraman has a distinct no-jumpscare death: a low-pitched signal and a slow eclipse.
     if(this.dead||this.deathSequenceActive)return;
+    const cameramanDeath=cause==="cameraman";
+    this.deathSequenceType=cameramanDeath?"cameraman":"normal";
+    this.deathCameraStartY=this.camera.position.y;
     this.deathSequenceActive=true;
     this.deathSequenceTime=0;
-    this.deathSequenceDuration=3.35;
+    this.deathSequenceDuration=cameramanDeath?4.8:3.35;
     this.lightState="BLACKOUT";
     this.dead=true;
     // Keep running=true so update() still advances the sequence and can respawn.
@@ -5665,39 +5674,42 @@ export class BackroomsGame{
     document.getElementById("hud")?.classList.add("hidden");
     document.getElementById("death")?.classList.add("hidden"); // never show the old text panel
     document.exitPointerLock?.();
-    this.audio.scare();
-    // Stage a bacteria jumpscare in front of the camera when possible.
-    try{
-      const entities=this.entityManager?.entities||[];
-      let best=null,bestD=1e9;
-      for(const e of entities){
-        if(!e.group)continue;
-        if(e.type!=="bacteria"&&e.type!=="hound"&&e.type!=="skinstealer")continue;
-        const d=e.group.position.distanceTo(this.player.position);
-        if(d<bestD){bestD=d;best=e}
-      }
-      if(best){
-        const yaw=this.player.yaw||0;
-        const dist=1.15;
-        best.group.position.set(
-          this.player.position.x-Math.sin(yaw)*dist,
-          0,
-          this.player.position.z-Math.cos(yaw)*dist
-        );
-        best.group.rotation.y=yaw+Math.PI;
-        best.state="frenzy";
-        if(this.entityManager?.modelLibrary){
-          // Drive JUMPSCARE clip if present
-          this.entityManager.modelLibrary.play?.(best,["JUMPSCARE","jumpscare","attack","frenzy"]);
-          this.entityManager.modelLibrary.update(best,0);
+    if(cameramanDeath)this.audio.cameramanDeath?.();
+    else this.audio.scare();
+    // Other entities use the standard jumpscare staging; Cameraman explicitly does not.
+    if(!cameramanDeath){
+      try{
+        const entities=this.entityManager?.entities||[];
+        let best=null,bestD=1e9;
+        for(const e of entities){
+          if(!e.group)continue;
+          if(e.type!=="bacteria"&&e.type!=="hound"&&e.type!=="skinstealer")continue;
+          const d=e.group.position.distanceTo(this.player.position);
+          if(d<bestD){bestD=d;best=e}
         }
-      }
-    }catch(err){console.warn("[Backrooms] death jumpscare prep failed",err)}
-    // Spike VHS hard for the tape-end feel.
+        if(best){
+          const yaw=this.player.yaw||0;
+          const dist=1.15;
+          best.group.position.set(
+            this.player.position.x-Math.sin(yaw)*dist,
+            0,
+            this.player.position.z-Math.cos(yaw)*dist
+          );
+          best.group.rotation.y=yaw+Math.PI;
+          best.state="frenzy";
+          if(this.entityManager?.modelLibrary){
+            this.entityManager.modelLibrary.play?.(best,["JUMPSCARE","jumpscare","attack","frenzy"]);
+            this.entityManager.modelLibrary.update(best,0);
+          }
+        }
+      }catch(err){console.warn("[Backrooms] death jumpscare prep failed",err)}
+    }
+    // Standard deaths spike the VHS; Cameraman uses the separate eclipse shader.
     if(this.vhsPass){
-      this.vhsPass.uniforms.intensity.value=1.55;
-      this.vhsPass.uniforms.tracking.value=1.25;
+      this.vhsPass.uniforms.intensity.value=cameramanDeath?.9:1.55;
+      this.vhsPass.uniforms.tracking.value=cameramanDeath?.42:1.25;
       this.vhsPass.uniforms.fear.value=1;
+      this.vhsPass.uniforms.deathEclipse.value=cameramanDeath?.78:0;
     }
   }
   togglePause(force){
@@ -6234,12 +6246,20 @@ export class BackroomsGame{
       const u=Math.min(1,t/d);
       if(this.vhsPass){
         this.vhsPass.uniforms.time.value=this.gameTime;
-        this.vhsPass.uniforms.intensity.value=1.55+Math.sin(t*18)*0.18+u*0.35;
-        this.vhsPass.uniforms.tracking.value=1.1+Math.sin(t*9.5)*0.35+u*0.55;
+        if(this.deathSequenceType==="cameraman"){
+          this.vhsPass.uniforms.intensity.value=.9+u*.28;
+          this.vhsPass.uniforms.tracking.value=.42+u*.35;
+          this.vhsPass.uniforms.deathEclipse.value=.78*(1-u);
+          this.camera.position.y=(this.deathCameraStartY||this.player.position.y)-u*12;
+          this.camera.rotation.z=Math.sin(t*1.1)*.012*(1-u);
+        }else{
+          this.vhsPass.uniforms.intensity.value=1.55+Math.sin(t*18)*0.18+u*0.35;
+          this.vhsPass.uniforms.tracking.value=1.1+Math.sin(t*9.5)*0.35+u*0.55;
+        }
         this.vhsPass.uniforms.fear.value=1;
       }
-      // Keep entities updating so the jumpscare clip can finish posing.
-      try{this.entityManager?.update?.(dt)}catch(_){}
+      // Only standard deaths need the entity's staged jumpscare pose.
+      if(this.deathSequenceType!=="cameraman")try{this.entityManager?.update?.(dt)}catch(_){}
       if(t>=d){
         this.deathSequenceActive=false;
         this.deathSequenceTime=0;
