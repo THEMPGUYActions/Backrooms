@@ -4536,6 +4536,10 @@ function makeCameraman(group){
   const lensInner=new THREE.Mesh(new THREE.CircleGeometry(.145,24),glass);lensInner.position.set(0,-.02,.414);head.add(lensInner);
   const iris=new THREE.Mesh(new THREE.CircleGeometry(.052,18),lens);iris.position.set(0,-.02,.42);head.add(iris);
   const led=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),red);led.position.set(.27,.16,.3);head.add(led);
+  const headLamp=new THREE.PointLight(0x9bdfff,0,10,2);headLamp.position.set(0,-.02,.52);head.add(headLamp);parts.headLamp=headLamp;
+  const recordingScreen=new THREE.Group();recordingScreen.position.set(-.34,-.04,.02);recordingScreen.visible=false;
+  const screenFrame=new THREE.Mesh(new THREE.BoxGeometry(.25,.19,.045),metal);recordingScreen.add(screenFrame);
+  const screenGlass=new THREE.Mesh(new THREE.PlaneGeometry(.19,.13),new THREE.MeshBasicMaterial({color:0x72d9ee,transparent:true,opacity:.9}));screenGlass.position.z=.026;recordingScreen.add(screenGlass);head.add(recordingScreen);parts.recordingScreen=recordingScreen;
   const antenna=new THREE.Mesh(new THREE.CylinderGeometry(.018,.026,.34,6),metal);antenna.position.set(.27,.48,.06);head.add(antenna);
   for(const x of [-1,1]){
     const arm=limb(group,suit,new THREE.Vector3(x*.42,1.62,0),.95,.075);arm.rotation.z=-x*.13;parts.arms.push(arm);
@@ -4675,7 +4679,7 @@ function makeTiny(group){
 
 const ENTITY_TYPES={
   bacteria:{label:"Bacteria",factory:makeBacteria,range:42,speed:2.25,attack:1.1,behavior:"stalk"},
-  cameraman:{label:"Cameraman",factory:makeCameraman,range:48,speed:2.45,attack:1.15,behavior:"cameraman"},
+  cameraman:{label:"Cameraman",factory:makeCameraman,range:48,speed:1.15,attack:1.15,behavior:"cameraman"},
   hound:{label:"Hound",factory:makeHound,range:30,speed:2.15,attack:1.0,behavior:"hunt"},
   skinstealer:{label:"Skin-Stealer",factory:makeSkinStealer,range:32,speed:1.55,attack:1.0,behavior:"ambush"},
   smiler:{label:"Smiler",factory:makeSmiler,range:38,speed:1.35,attack:1.05,behavior:"light"},
@@ -4706,6 +4710,8 @@ function animateEntity(e,dt){
   if(u.float)u.parts.face.position.y=Math.sin(t*.9)*.08;
   if(u.cameraman){
     if(parts.head)parts.head.rotation.x=Math.sin(t*.55)*.035;
+    if(parts.headLamp)parts.headLamp.intensity=e.alerted?1.1:0;
+    if(parts.recordingScreen){parts.recordingScreen.visible=!!e.alerted;parts.recordingScreen.position.x=THREE.MathUtils.damp(parts.recordingScreen.position.x,e.alerted?-.48:-.34,10,dt)}
     if(parts.legs)parts.legs.forEach((l,i)=>{l.rotation.x=Math.sin(t*(run?1.8:.65)+i*Math.PI)*(.12+(moving?.55:0));});
     if(parts.arms)parts.arms.forEach((a,i)=>{a.rotation.x=Math.sin(t*(run?1.6:.7)+i*Math.PI)*(.08+(moving?.22:0));a.rotation.z=(i?-.12:.12);});
     if(parts.body)parts.body.rotation.z=Math.sin(t*.7)*.018;
@@ -4831,6 +4837,12 @@ class EntityManager{
       lastSeen:null,lastHeard:null,lastPlayerX:this.game.player.position.x,lastPlayerZ:this.game.player.position.z,
       stalkSeed:Math.random()*1000,waypoint:null,path:null,pathIndex:0,pathTimer:0,pathKey:"",model:null,soundTimer:1+Math.random()*3,squadId:null
     };
+    if(type==="cameraman"){
+      const green=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),new THREE.MeshBasicMaterial({color:0x39ff9b,transparent:true,opacity:0,wireframe:true,depthWrite:false,side:THREE.DoubleSide}));
+      const blue=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),new THREE.MeshBasicMaterial({color:0x35bfff,transparent:true,opacity:0,wireframe:true,depthWrite:false,side:THREE.DoubleSide}));
+      green.position.y=1.45;blue.position.y=1.45;blue.scale.setScalar(.88);green.visible=false;blue.visible=false;group.add(green,blue);
+      e.alertPulse=[green,blue];e.alertPulseTime=0;e.alerted=false;e.alertLostTime=0;e.alertTargetUntil=0;
+    }
     this.entities.push(e);
     this.modelLibrary.attach(e).catch(()=>{});
     return e;
@@ -4892,6 +4904,20 @@ class EntityManager{
     const side=new THREE.Vector3(-forward.z,0,forward.x);
     return p.position.clone().addScaledVector(forward,-r).addScaledVector(side,Math.sin(a)*3);
   }
+  alertCameraman(e,p,d){
+    e.alerted=true;e.alertLostTime=0;e.alertPulseTime=1.7;e.alertTargetUntil=this.game.gameTime+16;
+    const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=true;
+    const pan=Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw);
+    this.game.audio.entityCue?.("cameraman","alert",d,pan);
+    for(const bacteria of this.entities){
+      if(bacteria.type!=="bacteria")continue;
+      const distance=bacteria.group.position.distanceTo(p.position);
+      if(distance>110)continue;
+      bacteria.lastSeen=null;bacteria.lastHeard=p.position.clone();
+      bacteria.cameramanTargetUntil=this.game.gameTime+16;
+      bacteria.path=null;bacteria.pathTimer=0;bacteria.state="investigate";
+    }
+  }
   update(dt){
     const p=this.game.player;
     this.hearingCooldown=Math.max(0,this.hearingCooldown-dt);
@@ -4902,6 +4928,22 @@ class EntityManager{
       const heard=entityNoise(this.game,e);
       if(visible)e.lastSeen=p.position.clone();
       if(heard)e.lastHeard=p.position.clone();
+      if(e.type==="cameraman"){
+        if(visible&&d<e.def.range){
+          e.alertLostTime=0;
+          if(!e.alerted)this.alertCameraman(e,p,d);
+        }else if(e.alerted){
+          e.alertLostTime+=dt;
+          if(e.alertLostTime>16){e.alerted=false;const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=false;}
+        }
+        if(e.alertPulseTime>0){
+          e.alertPulseTime=Math.max(0,e.alertPulseTime-dt);
+          const progress=1-e.alertPulseTime/1.7,radius=.28+progress*14,opacity=Math.sin(progress*Math.PI)*.24;
+          for(const [i,pulse] of e.alertPulse.entries()){
+            pulse.visible=true;pulse.scale.setScalar(radius*(i===0?1:.88));pulse.material.opacity=opacity*(i===0?1:.72);
+          }
+        }else if(e.alertPulse){for(const pulse of e.alertPulse){pulse.visible=false;pulse.material.opacity=0;}}
+      }
       if(this.game.level.id==="3"&&e.squadId&&(visible||heard)){
         const sharedPosition=(visible?e.lastSeen:e.lastHeard)?.clone();
         if(sharedPosition)for(const ally of this.entities){
@@ -4925,7 +4967,9 @@ class EntityManager{
       }
       if(d>72&&e.key.startsWith("manual:")){this.game.scene.remove(e.group);this.entities=this.entities.filter(x=>x!==e);continue}
       const def=e.def;
-      if(this.game.level.id==="4"){
+      if(e.type==="bacteria"&&(e.cameramanTargetUntil||0)>this.game.gameTime){
+        e.state=visible&&d<def.range?"chase":"investigate";
+      }else if(this.game.level.id==="4"){
         // Level 4 is overwhelmingly quiet. Rare Hound/Duller sightings should
         // investigate briefly rather than immediately turning the office into
         // a hostile encounter.
@@ -4933,18 +4977,10 @@ class EntityManager{
         else if(visible&&d<9)e.state="observe";
         else e.state="idle";
       }else if(def.behavior==="cameraman"){
-        const toward=new THREE.Vector3(e.group.position.x-p.position.x,0,e.group.position.z-p.position.z).normalize();
-        const view=new THREE.Vector3(-Math.sin(p.viewYaw),0,-Math.cos(p.viewYaw));
-        const playerWatching=view.dot(toward)>.58;
-        if(visible&&d<def.range){
-          e.state=playerWatching?"observe":(d<19?"chase":"stalk");
-        }else if(heard&&d<def.range+8){
-          e.state="investigate";
-        }else if(d<def.range){
-          e.state=d<15?"chase":"stalk";
-        }else{
-          e.state="idle";
-        }
+        if(visible&&d<def.range)e.state="observe";
+        else if(e.alerted&&e.lastSeen&&this.game.gameTime<e.alertTargetUntil)e.state="investigate";
+        else if(heard&&d<def.range+8)e.state="investigate";
+        else e.state=d<def.range?"stalk":"idle";
       }else if(def.behavior==="light"){
         // Smilers are drawn toward light. Eye contact/slow movement keeps the
         // encounter from instantly becoming a straight-line attack.
@@ -5005,7 +5041,7 @@ class EntityManager{
         e.group.rotation.y=Math.atan2(dx,dz);e.motion=0;
       }
       if(def.behavior==="light"&&light&&d<8)this.game.triggerFear(.01);
-      if(d<def.attack&&!this.game.admin?.god&&e.state==="chase"){
+      if(d<def.attack&&!this.game.admin?.god&&(e.state==="chase"||e.type==="cameraman")){
         this.game.die("THE "+def.label.toUpperCase()+" FOUND YOU.");continue;
       }
       if(e.state==="chase"&&e.cool<=0){this.game.triggerFear(.035);e.cool=.8}
