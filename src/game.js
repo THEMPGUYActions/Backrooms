@@ -4532,10 +4532,10 @@ function makeCameraman(group){
   const head=new THREE.Group();head.position.set(0,2.38,0);group.add(head);parts.head=head;
   const housing=new THREE.Mesh(new THREE.BoxGeometry(.72,.52,.58),metal);head.add(housing);
   const hood=new THREE.Mesh(new THREE.BoxGeometry(.78,.1,.62),suit);hood.position.y=.3;head.add(hood);
-  const lensOuter=new THREE.Mesh(new THREE.CylinderGeometry(.205,.205,.13,20),lens);lensOuter.rotation.x=Math.PI/2;lensOuter.position.set(0,-.02,-.34);head.add(lensOuter);
-  const lensInner=new THREE.Mesh(new THREE.CircleGeometry(.145,24),glass);lensInner.position.set(0,-.02,-.414);head.add(lensInner);
-  const iris=new THREE.Mesh(new THREE.CircleGeometry(.052,18),lens);iris.position.set(0,-.02,-.42);head.add(iris);
-  const led=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),red);led.position.set(.27,.16,-.3);head.add(led);
+  const lensOuter=new THREE.Mesh(new THREE.CylinderGeometry(.205,.205,.13,20),lens);lensOuter.rotation.x=Math.PI/2;lensOuter.position.set(0,-.02,.34);head.add(lensOuter);
+  const lensInner=new THREE.Mesh(new THREE.CircleGeometry(.145,24),glass);lensInner.position.set(0,-.02,.414);head.add(lensInner);
+  const iris=new THREE.Mesh(new THREE.CircleGeometry(.052,18),lens);iris.position.set(0,-.02,.42);head.add(iris);
+  const led=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),red);led.position.set(.27,.16,.3);head.add(led);
   const antenna=new THREE.Mesh(new THREE.CylinderGeometry(.018,.026,.34,6),metal);antenna.position.set(.27,.48,.06);head.add(antenna);
   for(const x of [-1,1]){
     const arm=limb(group,suit,new THREE.Vector3(x*.42,1.62,0),.95,.075);arm.rotation.z=-x*.13;parts.arms.push(arm);
