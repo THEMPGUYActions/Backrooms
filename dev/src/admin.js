@@ -149,6 +149,7 @@ export class BackroomsAdmin{
               </div>
               <div class="admin-action-grid">
                 <button data-admin-entity="bacteria">BACTERIA</button>
+                <button data-admin-entity="cameraman">CAMERAMAN</button>
                 <button data-admin-entity="hound">HOUND</button>
                 <button data-admin-entity="skinstealer">SKIN-STEALER</button>
                 <button data-admin-entity="smiler">SMILER</button>
