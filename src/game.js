@@ -69,6 +69,9 @@ const VHSShader={
     }
     void main(){
       vec2 p=vUv-.5;
+      // The eclipse must be circular in screen pixels, not UV coordinates.
+      // UV space stretches horizontally on widescreen render targets.
+      vec2 eclipseP=p*vec2(resolution.x/max(resolution.y,1.0),1.0);
       float r=dot(p,p);
       p*=1.0+r*(.045+.02*fear);
       vec2 uv=tapeWarp(p+.5,time);
@@ -112,7 +115,7 @@ const VHSShader={
       vec2 edge=abs(vUv-.5)*2.0;
       float vignette=1.0-smoothstep(.55,1.0,max(edge.x,edge.y));
       c*=mix(.7,1.0,vignette);
-      float eclipseMask=1.0-smoothstep(deathEclipse,deathEclipse+.035,length(p));
+      float eclipseMask=1.0-smoothstep(deathEclipse,deathEclipse+.035,length(eclipseP));
       c*=eclipseMask;
 
       backroomsFragColor=vec4(max(c,0.0),1.0);
