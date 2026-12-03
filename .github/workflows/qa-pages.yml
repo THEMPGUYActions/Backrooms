@@ -29,13 +29,13 @@ jobs:
           lfs: true
           fetch-depth: 0
 
-      - name: Ensure FFmpeg for locked audio conversion
+      - name: Cache and install FFmpeg for locked audio conversion
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
-        run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
+        uses: awalsh128/cache-apt-pkgs-action@v2
+        with:
+          packages: ffmpeg
+          version: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}
+          execute_install_scripts: true
 
       - name: Bootstrap missing entity binaries
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
@@ -88,10 +88,26 @@ jobs:
           test -s dist/styles.css
           test -f dist/.nojekyll
 
+      - name: Resolve current stable Chrome version
+        id: chrome-version
+        shell: bash
+        run: |
+          version="$(curl --fail --silent --show-error --location \
+            https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json \
+            | node -e 'let input = ""; process.stdin.on("data", chunk => input += chunk); process.stdin.on("end", () => { const version = JSON.parse(input).channels?.Stable?.version; if (!/^\d+\.\d+\.\d+\.\d+$/.test(version ?? "")) process.exit(1); process.stdout.write(version); });')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved stable Chrome: $version"
+
+      - name: Restore cached Chrome for Testing
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.tool_cache }}/chrome
+          key: chrome-${{ runner.os }}-${{ runner.arch }}-${{ steps.chrome-version.outputs.version }}
+
       - name: Setup Chrome
         uses: browser-actions/setup-chrome@v2.2.0
         with:
-          chrome-version: stable
+          chrome-version: ${{ steps.chrome-version.outputs.version }}
           install-dependencies: true
 
       - name: Runtime browser smoke
