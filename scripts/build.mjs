@@ -16,6 +16,7 @@ const AUDIO_LOCK_PATH = join(root, "data", "audio-assets-lock.json");
 const INDUSTRIAL_LOCK_PATH = join(root, "data", "industrial-pbr-assets-lock.json");
 const MAX_ASSET_BYTES = 6 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const CAMERAMAN_ALERT_FILES = ["cameraman-alert-1.mp3","cameraman-alert-2.mp3","cameraman-alert-3.mp3"];
 const MAX_SPB_BYTES = 30 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
 const SPB_SOURCE_COMMIT = "0c46c8301fc512c318ac93e23b669355b7d4b180";
@@ -96,6 +97,15 @@ async function copyLocalAssets(){
     const info=await stat(source).catch(()=>null);
     if(!info?.isFile())throw new Error("Missing committed audio asset: "+filename);
     await cp(source,join(audioDir,filename));
+  }
+
+  const cameramanAudioDir=join(audioDir,"cameraman");
+  await mkdir(cameramanAudioDir,{recursive:true});
+  for(const filename of CAMERAMAN_ALERT_FILES){
+    const source=join(localAudio,"cameraman",filename);
+    const info=await stat(source).catch(()=>null);
+    if(!info?.isFile()||info.size<=0||info.size>MAX_AUDIO_BYTES)throw new Error("Missing or invalid Cameraman alert audio: "+filename);
+    await cp(source,join(cameramanAudioDir,filename));
   }
 
   for(const entry of SPB_FILES){

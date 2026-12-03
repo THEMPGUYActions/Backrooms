@@ -1,5 +1,6 @@
 const AUDIO_BASE=new URL("../assets/audio/",import.meta.url).href;
 const RED_ZONE_AUDIO=new URL("../assets/RedZone.ogg",import.meta.url).href;
+const CAMERAMAN_ALERT_AUDIO=Object.freeze([1,2,3].map(i=>AUDIO_BASE+"cameraman/cameraman-alert-"+i+".mp3"));
 
 export const BACKROOMS_AUDIO_SOURCES=Object.freeze({
   ambient_horror:AUDIO_BASE+"ambient_horror.ogg",
@@ -45,6 +46,7 @@ export class AudioDirector{
     this.volume=Number(localStorage.getItem("br.volume")??.65);
     this.redZoneSource=null;this.redZoneGain=null;this.redZoneStartedAt=0;this.redZoneDuration=0;this.redZoneLoading=null;
     this.redZoneMedia=null;this.redZoneMediaSource=null;this.redZoneMediaGain=null;this.redZoneMediaUnlocked=false;this.redZoneMetadataPromise=null;this.redZonePrimePromise=null;this.redZoneClockStartedAt=0;
+    this.cameramanAlertEnvelopes=new Map();this.cameramanAlertPlaybacks=new Set();
   }
   createImpulse(seconds=1.6,decay=2.8){
     const length=Math.floor(this.ctx.sampleRate*seconds),buffer=this.ctx.createBuffer(2,length,this.ctx.sampleRate);
@@ -61,6 +63,21 @@ export class AudioDirector{
       data[i]=(Math.random()*2-1)*fade;
     }
     return buffer;
+  }
+  buildCameramanEnvelope(buffer){
+    const windowSize=Math.max(1,Math.floor(buffer.sampleRate*.02));
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+    const count=Math.ceil(buffer.length/windowSize),envelope=new Float32Array(count);
+    let peak=0;
+    for(let frame=0;frame<count;frame++){
+      const start=frame*windowSize,end=Math.min(buffer.length,start+windowSize);
+      let sum=0,samples=0;
+      for(const channel of channels)for(let i=start;i<end;i++){const value=channel[i];sum+=value*value;samples++}
+      const rms=samples?Math.sqrt(sum/samples):0;
+      envelope[frame]=rms;peak=Math.max(peak,rms);
+    }
+    if(peak>0)for(let i=0;i<envelope.length;i++)envelope[i]/=peak;
+    return envelope;
   }
   async init(){
     if(this.ready)return;
@@ -102,12 +119,15 @@ export class AudioDirector{
         ...Object.entries(BACKROOMS_AUDIO_SOURCES).filter(([key,value])=>key!=="footsteps"&&typeof value==="string"),
         ...BACKROOMS_AUDIO_SOURCES.footsteps.map((url,i)=>["footstep_"+String(i+1).padStart(2,"0"),url]),
         ...BACKROOMS_AUDIO_SOURCES.footstepsConcrete.map((url,i)=>["footstep_concrete_"+String(i+1).padStart(2,"0"),url]),
-        ...BACKROOMS_AUDIO_SOURCES.footstepsWood.map((url,i)=>["footstep_wood_"+String(i+1).padStart(2,"0"),url])
+        ...BACKROOMS_AUDIO_SOURCES.footstepsWood.map((url,i)=>["footstep_wood_"+String(i+1).padStart(2,"0"),url]),
+        ...CAMERAMAN_ALERT_AUDIO.map((url,i)=>["cameraman_alert_"+(i+1),url])
       ];
       Promise.allSettled(entries.map(async([key,url])=>{
         const response=await fetch(url,{cache:"force-cache"});
         if(!response.ok)throw new Error("HTTP "+response.status);
-        this.buffers.set(key,await this.ctx.decodeAudioData(await response.arrayBuffer()));
+        const buffer=await this.ctx.decodeAudioData(await response.arrayBuffer());
+        this.buffers.set(key,buffer);
+        if(key.startsWith("cameraman_alert_"))this.cameramanAlertEnvelopes.set(key,this.buildCameramanEnvelope(buffer));
       })).then(results=>{
         for(let i=0;i<results.length;i++)if(results[i].status==="rejected")console.warn("[Backrooms] Audio asset unavailable; generated fallback remains active.",entries[i]?.[0],results[i].reason);
         this.startLevelAmbience();
@@ -497,6 +517,40 @@ export class AudioDirector{
   }
   click(){this.tone(420,.03,"square",.02);this.tone(70,.07,"sine",.01)}
 
+  playCameramanAlert(pan=0){
+    if(!this.ready||!this.ctx)return false;
+    const available=[1,2,3].map(i=>"cameraman_alert_"+i).filter(key=>this.buffers.has(key));
+    if(!available.length)return false;
+    const key=available[Math.floor(Math.random()*available.length)],buffer=this.buffers.get(key);
+    const source=this.ctx.createBufferSource();source.buffer=buffer;
+    const gain=this.ctx.createGain();gain.gain.value=.92;
+    const panner=this.ctx.createStereoPanner();panner.pan.value=clamp(pan,-1,1);
+    source.connect(gain).connect(panner).connect(this.master);
+    const playback={source,key,startedAt:this.ctx.currentTime,duration:buffer.duration,envelope:this.cameramanAlertEnvelopes.get(key)||new Float32Array(),level:0};
+    this.cameramanAlertPlaybacks.add(playback);
+    source.onended=()=>this.cameramanAlertPlaybacks.delete(playback);
+    source.start();
+    return true;
+  }
+  getCameramanAlertEffect(dt){
+    let shake=0,blur=0;
+    for(const playback of this.cameramanAlertPlaybacks){
+      const elapsed=this.ctx.currentTime-playback.startedAt;
+      if(elapsed>=playback.duration){this.cameramanAlertPlaybacks.delete(playback);continue}
+      const sample=playback.envelope[Math.min(playback.envelope.length-1,Math.floor(elapsed/.02))]||0;
+      const smoothing=1-Math.exp(-dt*(sample>playback.level?30:8));
+      playback.level+=(sample-playback.level)*smoothing;
+      const level=Math.pow(clamp(playback.level),.72);
+      let currentShake=0;
+      if(playback.key==="cameraman_alert_1"){
+        if(elapsed>=2.5&&elapsed<3.5)currentShake=.18+level*.16;
+        else if(elapsed>=4)currentShake=level*1.12;
+      }else currentShake=level*.98;
+      shake=Math.max(shake,currentShake);
+      blur=Math.max(blur,level*5.5);
+    }
+    return{shake,blur};
+  }
   entityCue(type,state="alert",distance=8,pan=0){
     if(!this.ready)return;
     const falloff=Math.max(.055,Math.min(1,1/(1+distance*.085)));
@@ -516,26 +570,11 @@ export class AudioDirector{
       play("entity_growl",chase?.25:.16,.56+Math.random()*.2,.56,.22);
       this.noise(.2,.018*falloff,700);
     }else if(type==="cameraman"){
-      // Original synthesized siren/scream fallback. Replace with licensed local
-      // recordings later by adding them to the CC0 audio manifest and loader.
-      const variant=Math.floor(Math.random()*3);
-      const base=[520,680,430][variant];
-      if(chase){
-        this.tone(base,.38,"sawtooth",.032*falloff);
-        this.tone(base*.72,.52,"triangle",.027*falloff);
-        this.tone(base*1.34,.22,"square",.012*falloff);
-        this.noise(.42,.026*falloff,variant===1?1450:variant===2?920:1180,pan);
-      }else if(state==="alert"){
-        this.tone(base*.62,1.05,"triangle",.022*falloff);
-        this.tone(base*.94,.82,"sawtooth",.014*falloff);
-        this.noise(.96,.018*falloff,760,pan);
-      }else if(state==="investigate"){
-        this.tone(base*.62,.2,"triangle",.012*falloff);
-        this.noise(.18,.009*falloff,760,pan);
-      }else{
-        this.tone(92,.24,"sine",.008*falloff);
-        this.noise(.12,.006*falloff,360,pan);
-      }
+      if([1,2,3].some(i=>this.buffers.has("cameraman_alert_"+i)))return;
+      const base=state==="chase"?680:520;
+      this.tone(base*.62,1.05,"triangle",.022*falloff);
+      this.tone(base*.94,.82,"sawtooth",.014*falloff);
+      this.noise(.96,.018*falloff,760,pan);
     }else if(type==="deathmoth"){
       play("deathmoth_wings",chase?.13:.075,.9+Math.random()*.22,.24,.045);
       this.noise(.13,.02*falloff,1800+Math.random()*900);this.tone(170+Math.random()*70,.08,"triangle",.012*falloff);
