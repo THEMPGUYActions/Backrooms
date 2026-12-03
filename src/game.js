@@ -4522,6 +4522,30 @@ function makeBacteria(group){
   group.userData={height:3.35,parts,anim:"idle",phase:Math.random()*6.28};
 }
 
+function makeCameraman(group){
+  const suit=entityMat(0x101114,.94),metal=entityMat(0x252a30,.62),lens=entityMat(0x05090d,.24,.55);
+  const glass=new THREE.MeshStandardMaterial({color:0x8fc6d8,metalness:.72,roughness:.18,emissive:0x173b4c,emissiveIntensity:.65});
+  const red=entityMat(0xe32c3c,.42,2.2),parts={legs:[],arms:[]};
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.92,7,10),suit);
+  torso.scale.set(.78,1.18,.72);torso.position.y=1.48;group.add(torso);parts.body=torso;
+  const collar=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,.18,10),metal);collar.position.y=2.08;group.add(collar);
+  const head=new THREE.Group();head.position.set(0,2.38,0);group.add(head);parts.head=head;
+  const housing=new THREE.Mesh(new THREE.BoxGeometry(.72,.52,.58),metal);head.add(housing);
+  const hood=new THREE.Mesh(new THREE.BoxGeometry(.78,.1,.62),suit);hood.position.y=.3;head.add(hood);
+  const lensOuter=new THREE.Mesh(new THREE.CylinderGeometry(.205,.205,.13,20),lens);lensOuter.rotation.x=Math.PI/2;lensOuter.position.set(0,-.02,-.34);head.add(lensOuter);
+  const lensInner=new THREE.Mesh(new THREE.CircleGeometry(.145,24),glass);lensInner.position.set(0,-.02,-.414);head.add(lensInner);
+  const iris=new THREE.Mesh(new THREE.CircleGeometry(.052,18),lens);iris.position.set(0,-.02,-.42);head.add(iris);
+  const led=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),red);led.position.set(.27,.16,-.3);head.add(led);
+  const antenna=new THREE.Mesh(new THREE.CylinderGeometry(.018,.026,.34,6),metal);antenna.position.set(.27,.48,.06);head.add(antenna);
+  for(const x of [-1,1]){
+    const arm=limb(group,suit,new THREE.Vector3(x*.42,1.62,0),.95,.075);arm.rotation.z=-x*.13;parts.arms.push(arm);
+    const hand=new THREE.Mesh(new THREE.SphereGeometry(.095,8,6),metal);hand.position.set(x*.47,1.02,-.02);group.add(hand);
+    const leg=limb(group,suit,new THREE.Vector3(x*.16,.53,0),.88,.095);leg.rotation.z=-x*.035;parts.legs.push(leg);
+    const shoe=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.32),metal);shoe.position.set(x*.16,.08,-.08);group.add(shoe);
+  }
+  group.userData={height:2.9,parts,anim:"idle",phase:Math.random()*6.28,cameraman:true};
+}
+
 function makeHound(group){
   const fur=entityMat(0x090909),eye=entityMat(0xffe7a8,.7,4);
   const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.8,6,10),fur);torso.rotation.z=Math.PI/2;torso.scale.set(1.15,.75,1);torso.position.y=.78;group.add(torso);
@@ -4651,6 +4675,7 @@ function makeTiny(group){
 
 const ENTITY_TYPES={
   bacteria:{label:"Bacteria",factory:makeBacteria,range:42,speed:2.25,attack:1.1,behavior:"stalk"},
+  cameraman:{label:"Cameraman",factory:makeCameraman,range:48,speed:2.45,attack:1.15,behavior:"cameraman"},
   hound:{label:"Hound",factory:makeHound,range:30,speed:2.15,attack:1.0,behavior:"hunt"},
   skinstealer:{label:"Skin-Stealer",factory:makeSkinStealer,range:32,speed:1.55,attack:1.0,behavior:"ambush"},
   smiler:{label:"Smiler",factory:makeSmiler,range:38,speed:1.35,attack:1.05,behavior:"light"},
@@ -4679,6 +4704,12 @@ function animateEntity(e,dt){
   if(parts.head)parts.head.rotation.z=Math.sin(t*.8)*.035;
   if(parts.body)parts.body.rotation.z=Math.sin(t*.9)*.018;
   if(u.float)u.parts.face.position.y=Math.sin(t*.9)*.08;
+  if(u.cameraman){
+    if(parts.head)parts.head.rotation.x=Math.sin(t*.55)*.035;
+    if(parts.legs)parts.legs.forEach((l,i)=>{l.rotation.x=Math.sin(t*(run?1.8:.65)+i*Math.PI)*(.12+(moving?.55:0));});
+    if(parts.arms)parts.arms.forEach((a,i)=>{a.rotation.x=Math.sin(t*(run?1.6:.7)+i*Math.PI)*(.08+(moving?.22:0));a.rotation.z=(i?-.12:.12);});
+    if(parts.body)parts.body.rotation.z=Math.sin(t*.7)*.018;
+  }
   if(u.flying&&parts.wings)parts.wings.forEach((w,i)=>{w.rotation.z=Math.sin(t*5+i*Math.PI)*.45});
   if(u.clump&&parts.blobs)parts.blobs.forEach((b,i)=>b.scale.y=1+Math.sin(t*1.7+i)*.08);
   if(u.rat)u.parts.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*8+i*Math.PI)*.5);
@@ -4901,6 +4932,19 @@ class EntityManager{
         if(heard&&d<18)e.state="investigate";
         else if(visible&&d<9)e.state="observe";
         else e.state="idle";
+      }else if(def.behavior==="cameraman"){
+        const toward=new THREE.Vector3(e.group.position.x-p.position.x,0,e.group.position.z-p.position.z).normalize();
+        const view=new THREE.Vector3(-Math.sin(p.viewYaw),0,-Math.cos(p.viewYaw));
+        const playerWatching=view.dot(toward)>.58;
+        if(visible&&d<def.range){
+          e.state=playerWatching?"observe":(d<19?"chase":"stalk");
+        }else if(heard&&d<def.range+8){
+          e.state="investigate";
+        }else if(d<def.range){
+          e.state=d<15?"chase":"stalk";
+        }else{
+          e.state="idle";
+        }
       }else if(def.behavior==="light"){
         // Smilers are drawn toward light. Eye contact/slow movement keeps the
         // encounter from instantly becoming a straight-line attack.
@@ -4965,6 +5009,10 @@ class EntityManager{
         this.game.die("THE "+def.label.toUpperCase()+" FOUND YOU.");continue;
       }
       if(e.state==="chase"&&e.cool<=0){this.game.triggerFear(.035);e.cool=.8}
+      if(e.type==="cameraman"&&e.state==="observe"){
+        const targetYaw=Math.atan2(dx,dz),current=e.group.rotation.y;
+        e.group.rotation.y+=Math.atan2(Math.sin(targetYaw-current),Math.cos(targetYaw-current))*Math.min(1,dt*7);
+      }
       this.modelLibrary.update(e,dt);
       if(e.soundTimer<=0){
         const pan=Math.sin(Math.atan2(dx,dz)-p.viewYaw);

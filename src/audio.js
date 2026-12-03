@@ -515,6 +515,23 @@ export class AudioDirector{
     }else if(type==="bacteria"){
       play("entity_growl",chase?.25:.16,.56+Math.random()*.2,.56,.22);
       this.noise(.2,.018*falloff,700);
+    }else if(type==="cameraman"){
+      // Original synthesized siren/scream fallback. Replace with licensed local
+      // recordings later by adding them to the CC0 audio manifest and loader.
+      const variant=Math.floor(Math.random()*3);
+      const base=[520,680,430][variant];
+      if(chase){
+        this.tone(base,.38,"sawtooth",.032*falloff);
+        this.tone(base*.72,.52,"triangle",.027*falloff);
+        this.tone(base*1.34,.22,"square",.012*falloff);
+        this.noise(.42,.026*falloff,variant===1?1450:variant===2?920:1180,pan);
+      }else if(state==="alert"||state==="investigate"){
+        this.tone(base*.62,.2,"triangle",.012*falloff);
+        this.noise(.18,.009*falloff,760,pan);
+      }else{
+        this.tone(92,.24,"sine",.008*falloff);
+        this.noise(.12,.006*falloff,360,pan);
+      }
     }else if(type==="deathmoth"){
       play("deathmoth_wings",chase?.13:.075,.9+Math.random()*.22,.24,.045);
       this.noise(.13,.02*falloff,1800+Math.random()*900);this.tone(170+Math.random()*70,.08,"triangle",.012*falloff);
