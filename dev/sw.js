@@ -1,4 +1,4 @@
-const CACHE_NAME="backrooms-assets-v78";
+const CACHE_NAME="backrooms-assets-v79";
 const CORE=[
   "index.html",
   "styles.css",
@@ -9,7 +9,7 @@ const CORE=[
   "src/level1-wet.js?v=20261120-l2-pipe-uv-junctions2",
   "src/input.js?v=20261120-l2-pipe-uv-junctions2",
   "src/levels.js?v=20261130-level9-suburbs2",
-  "src/audio.js?v=20261125-level0-fluorescent-acoustics1",
+  "src/audio.js?v=20261203-cameraman-audio1",
   "src/admin.js?v=20261201-admin-stream2",
   "src/fixes.js?v=20261125-manila-dispatch2",
   "favicon.svg"
@@ -98,7 +98,10 @@ self.addEventListener("message",event=>{
   const audio=[
     "ambient_horror.ogg","electric_buzz.ogg",
     "footstep_01.ogg","footstep_02.ogg","footstep_03.ogg",
-    "footstep_04.ogg","footstep_05.ogg","footstep_06.ogg"
+    "footstep_04.ogg","footstep_05.ogg","footstep_06.ogg",
+    "cameraman/cameraman-alert-1.mp3",
+    "cameraman/cameraman-alert-2.mp3",
+    "cameraman/cameraman-alert-3.mp3"
   ];
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache=>

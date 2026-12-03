@@ -6,7 +6,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { InputManager } from "./input.js?v=20261120-level7-ocean-sky-swim1";
 import { Level1Reflection } from "./level1-wet.js?v=20261120-level7-ocean-sky-swim1";
-import { AudioDirector } from "./audio.js?v=20261125-level0-fluorescent-acoustics1";
+import { AudioDirector } from "./audio.js?v=20261203-cameraman-audio1";
 import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs2";
 import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs2";
 import { EntityModelLibrary } from "./entity-models.js?v=20261024-bacteria-roof3";
@@ -29,6 +29,7 @@ const VHSShader={
     intensity:{value:.72},
     tracking:{value:.24},
     fear:{value:0},
+    alertBlur:{value:0},
     resolution:{value:new THREE.Vector2(1,1)}
   },
   vertexShader:`varying vec2 vUv;
@@ -38,6 +39,7 @@ const VHSShader={
     uniform float intensity;
     uniform float tracking;
     uniform float fear;
+    uniform float alertBlur;
     uniform vec2 resolution;
     varying vec2 vUv;
     out vec4 backroomsFragColor;
@@ -74,6 +76,15 @@ const VHSShader={
       float chroma=(.0017+.0018*fear)*intensity;
 
       vec3 center=texture(tDiffuse,uv).rgb;
+      vec2 blurOffset=vec2(alertBlur*3.5)/max(resolution,vec2(1.0));
+      vec3 blurred=(
+        texture(tDiffuse,uv+vec2(blurOffset.x,0.0)).rgb+
+        texture(tDiffuse,uv-vec2(blurOffset.x,0.0)).rgb+
+        texture(tDiffuse,uv+vec2(0.0,blurOffset.y)).rgb+
+        texture(tDiffuse,uv-vec2(0.0,blurOffset.y)).rgb+
+        center
+      )*.2;
+      center=mix(center,blurred,clamp(alertBlur*.16,0.0,.72));
       vec3 left=texture(tDiffuse,uv-vec2(chroma,0.0)).rgb;
       vec3 right=texture(tDiffuse,uv+vec2(chroma,0.0)).rgb;
       vec3 c=vec3(left.r*.5+center.r*.5,
@@ -4237,12 +4248,12 @@ class Player{
     this.game=game;this.position=new THREE.Vector3(0,1.72,0);this.velocity=new THREE.Vector3();this.collisionProbe=new THREE.Vector3();this.verticalVelocity=0;this.yaw=0;this.pitch=0;
     this.health=100;this.stamina=100;this.hydration=100;this.sanity=100;
     this.flashlight=true;this.flashBattery=100;
-    this.eyeY=1.72;this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=62;this.flashWarmup=1.15;this.redFlashBoost=1;this.inOcean=false;this.parkingFloor=0;
+    this.eyeY=1.72;this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=62;this.cameramanShake=0;this.cameramanBlur=0;this.flashWarmup=1.15;this.redFlashBoost=1;this.inOcean=false;this.parkingFloor=0;
     this.viewYaw=0;this.viewPitch=0;
   }
   reset(){
     this.position.set(0,this.eyeY,0);this.velocity.set(0,0,0);this.verticalVelocity=0;this.yaw=0;this.pitch=0;this.viewYaw=0;this.viewPitch=0;
-    this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=62;
+    this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=62;this.cameramanShake=0;this.cameramanBlur=0;
     this.health=this.stamina=this.hydration=this.sanity=100;this.flashBattery=100;
     this.flashlight=this.game.startFlash;
     this.inOcean=false;
@@ -4386,11 +4397,19 @@ class Player{
     const breathing=Math.sin(this.game.gameTime*1.31)*.0035;
     const sway=Math.sin(this.game.gameTime*.72)*.0022;
     const lateralLean=THREE.MathUtils.clamp(-this.velocity.x*.006,-.035,.035);
-    const roll=Math.sin(this.bob)*(.0024+(run?.0032:.00125))*this.bobStrength+sway*.35+lateralLean;
+    const alertEffect=this.game.audio.getCameramanAlertEffect(dt);
+    this.cameramanShake=this.game.settings.shake?alertEffect.shake:0;
+    this.cameramanBlur=alertEffect.blur;
+    if(this.game.vhsPass)this.game.vhsPass.uniforms.alertBlur.value=this.cameramanBlur;
+    const alertTime=this.game.gameTime;
+    const alertX=(Math.sin(alertTime*31.5)+Math.sin(alertTime*47.3)*.34)*this.cameramanShake*.024;
+    const alertY=(Math.sin(alertTime*37.7)+Math.sin(alertTime*53.1)*.28)*this.cameramanShake*.019;
+    const alertRoll=Math.sin(alertTime*29.2)*this.cameramanShake*.022;
+    const roll=Math.sin(this.bob)*(.0024+(run?.0032:.00125))*this.bobStrength+sway*.35+lateralLean+alertRoll;
     const shakeY=this.shake*Math.sin(this.game.gameTime*31)*.11;
     const side=new THREE.Vector3(Math.cos(this.viewYaw),0,-Math.sin(this.viewYaw));
-    const cameraTarget=this.position.clone().addScaledVector(side,bobX);
-    cameraTarget.y=this.position.y+bobY+breathing+shakeY+(this.inOcean?Math.sin(this.game.gameTime*1.7)*.025+this.verticalVelocity*.012:0);
+    const cameraTarget=this.position.clone().addScaledVector(side,bobX+alertX);
+    cameraTarget.y=this.position.y+bobY+breathing+shakeY+alertY+(this.inOcean?Math.sin(this.game.gameTime*1.7)*.025+this.verticalVelocity*.012:0);
     this.game.camera.position.lerp(cameraTarget,1-Math.exp(-dt*18));
 
     const targetFov=THREE.MathUtils.clamp(62+Math.hypot(this.velocity.x,this.velocity.z)*.72,62,67);
@@ -4908,7 +4927,7 @@ class EntityManager{
     e.alerted=true;e.alertLostTime=0;e.alertPulseTime=1.7;e.alertTargetUntil=this.game.gameTime+16;
     const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=true;
     const pan=Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw);
-    this.game.audio.entityCue?.("cameraman","alert",d,pan);
+    if(!this.game.audio.playCameramanAlert?.(pan))this.game.audio.entityCue?.("cameraman","alert",d,pan);
     for(const bacteria of this.entities){
       if(bacteria.type!=="bacteria")continue;
       const distance=bacteria.group.position.distanceTo(p.position);

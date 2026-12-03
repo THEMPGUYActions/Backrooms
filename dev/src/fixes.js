@@ -110,9 +110,9 @@ function installRoof(game){
       world.__level0RoofGroup=null;
     }
     world.__level0RoofSignature="";
-    const result=await originalConfigure(...args);
-    if(!["0","9","10"].includes(String(game.level?.id))&&world.ceilingSurface)world.ceilingSurface.visible=true;
-    return result;
+    // WorldStreamer.configure owns global-ceiling visibility for each level.
+    // The Level 0 roof patch must not force ceilings back on for Levels 4/6/7/8.
+    return originalConfigure(...args);
   };
 
   const originalEnsure=world.ensureAround.bind(world);
@@ -126,7 +126,6 @@ function installRoof(game){
   game.setLevel=(id,options={})=>{
     const result=originalSetLevel(id,options);
     world.__level0RoofSignature="";
-    if(!["0","9","10"].includes(String(game.level?.id))&&world.ceilingSurface)world.ceilingSurface.visible=true;
     if(game.level?.id==="0")queueMicrotask(rebuild);
     return result;
   };
