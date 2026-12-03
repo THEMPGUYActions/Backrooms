@@ -477,11 +477,12 @@ async function checkStartupAndLevelPresentation(){
   if(!game.includes("ensureAroundBudgeted(p.x,p.z,2)")||!game.includes("ensureAroundBudgeted(x,z,budget=2)")||!game.includes("const maxBuilds=Math.max(1,Math.floor(budget)||1)")||!game.includes("if(!options.deferChunkStreaming)this.world.ensureAround(this.player.position.x,this.player.position.z)")||!game.includes('this.setLevel(id,{deferChunkStreaming:true})'))fail("Runtime chunk streaming must build a bounded number of chunks per frame and prioritize the destination chunk");
   if(!admin.includes("const targetWorldSize=level.cellSize*(level.gridSize||16)")||!admin.includes("deferChunkStreaming:true"))fail("Admin teleports must compute Manila coordinates in the destination level and defer full-radius generation");
   if(!admin.includes("await this.game.world.ensureAroundAsync(x,z)")||!admin.includes("this.game.world.ensureAroundBudgeted(x,z,2)")||!admin.includes("const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec,deferChunkStreaming:true})"))fail("Admin teleports must use target-first, budgeted/async destination streaming");
-  if(!sw.includes("backrooms-assets-v83"))fail("Service-worker cache version must change when startup and scene bundles change");
+  if(!sw.includes("backrooms-assets-v84"))fail("Service-worker cache version must change when startup and scene bundles change");
   for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
     if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }
   if(!game.includes("vec2 eclipseP=p*vec2(resolution.x/max(resolution.y,1.0),1.0)")||!game.includes("length(eclipseP)"))fail("Cameraman death eclipse must remain circular across widescreen aspect ratios");
+  if(!game.includes("deathEclipse>0.0?")||!game.includes(":1.0;"))fail("Cameraman death eclipse must be completely disabled outside the death sequence");
   if(game.includes("this.flash.intensity=0;")||game.includes("this.flashFill.intensity=0;"))fail("Blackout must not override the player-owned flashlight spotlights");
   if(!game.includes("this.game.flash.intensity=this.flashlight")||!game.includes("this.game.flashFill.intensity=this.flashlight"))fail("Player flashlight spotlights must remain controlled by Player.update");
   if(game.includes("material.color.setRGB(0,0,0)"))fail("Blackout must preserve material albedo so the player flashlight can illuminate geometry");

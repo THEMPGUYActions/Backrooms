@@ -1,4 +1,4 @@
-import { BackroomsGame } from "./game.js?v=20261203-eclipse-aspect1";
+import { BackroomsGame } from "./game.js?v=20261203-eclipse-gate1";
 import { installBackroomsFixes } from "./fixes.js?v=20261125-manila-dispatch2";
 /* DEV_ADMIN_START */
 import { BackroomsAdmin } from "./admin.js?v=20261201-admin-stream2";

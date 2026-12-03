@@ -115,7 +115,9 @@ const VHSShader={
       vec2 edge=abs(vUv-.5)*2.0;
       float vignette=1.0-smoothstep(.55,1.0,max(edge.x,edge.y));
       c*=mix(.7,1.0,vignette);
-      float eclipseMask=1.0-smoothstep(deathEclipse,deathEclipse+.035,length(eclipseP));
+      // Keep the death-only eclipse fully disabled during normal gameplay.
+      // A zero radius would otherwise leave only a tiny center aperture visible.
+      float eclipseMask=deathEclipse>0.0?1.0-smoothstep(deathEclipse,deathEclipse+.035,length(eclipseP)):1.0;
       c*=eclipseMask;
 
       backroomsFragColor=vec4(max(c,0.0),1.0);
