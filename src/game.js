@@ -6,7 +6,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { InputManager } from "./input.js?v=20261120-level7-ocean-sky-swim1";
 import { Level1Reflection } from "./level1-wet.js?v=20261120-level7-ocean-sky-swim1";
-import { AudioDirector } from "./audio.js?v=20261203-cameraman-audio2";
+import { AudioDirector } from "./audio.js?v=20261203-cameraman-accurate1";
 import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs2";
 import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs2";
 import { EntityModelLibrary } from "./entity-models.js?v=20261024-bacteria-roof3";
@@ -4398,8 +4398,17 @@ class Player{
     const sway=Math.sin(this.game.gameTime*.72)*.0022;
     const lateralLean=THREE.MathUtils.clamp(-this.velocity.x*.006,-.035,.035);
     const alertEffect=this.game.audio.getCameramanAlertEffect(dt);
+    let proximityBlur=0;
+    for(const entity of this.game.entities?.entities||[]){
+      if(entity.type!=="cameraman"||!entity.alerted)continue;
+      const dx=this.position.x-entity.group.position.x,dz=this.position.z-entity.group.position.z;
+      const dy=this.position.y-(entity.group.position.y+1.45);
+      const distance=Math.hypot(dx,dy,dz);
+      const reach=(entity.auraRadius||6)*1.8;
+      proximityBlur=Math.max(proximityBlur,THREE.MathUtils.clamp(1-distance/reach,0,1)*5.5);
+    }
     this.cameramanShake=this.game.settings.shake?alertEffect.shake:0;
-    this.cameramanBlur=alertEffect.blur;
+    this.cameramanBlur=proximityBlur;
     if(this.game.vhsPass)this.game.vhsPass.uniforms.alertBlur.value=this.cameramanBlur;
     const alertTime=this.game.gameTime;
     const alertX=(Math.sin(alertTime*31.5)+Math.sin(alertTime*47.3)*.34)*this.cameramanShake*.024;
@@ -4729,8 +4738,8 @@ function animateEntity(e,dt){
   if(u.float)u.parts.face.position.y=Math.sin(t*.9)*.08;
   if(u.cameraman){
     if(parts.head)parts.head.rotation.x=Math.sin(t*.55)*.035;
-    if(parts.headLamp)parts.headLamp.intensity=e.alerted?1.1:0;
-    if(parts.recordingScreen){parts.recordingScreen.visible=!!e.alerted;parts.recordingScreen.position.x=THREE.MathUtils.damp(parts.recordingScreen.position.x,e.alerted?-.48:-.34,10,dt)}
+    if(parts.headLamp)parts.headLamp.intensity=(e.alerted||e.spotted)?1.1:0;
+    if(parts.recordingScreen){parts.recordingScreen.visible=!!e.trackingActive;parts.recordingScreen.position.x=THREE.MathUtils.damp(parts.recordingScreen.position.x,e.trackingActive?-.48:-.34,10,dt)}
     if(parts.legs)parts.legs.forEach((l,i)=>{l.rotation.x=Math.sin(t*(run?1.8:.65)+i*Math.PI)*(.12+(moving?.55:0));});
     if(parts.arms)parts.arms.forEach((a,i)=>{a.rotation.x=Math.sin(t*(run?1.6:.7)+i*Math.PI)*(.08+(moving?.22:0));a.rotation.z=(i?-.12:.12);});
     if(parts.body)parts.body.rotation.z=Math.sin(t*.7)*.018;
@@ -4857,7 +4866,18 @@ class EntityManager{
       stalkSeed:Math.random()*1000,waypoint:null,path:null,pathIndex:0,pathTimer:0,pathKey:"",model:null,soundTimer:1+Math.random()*3,squadId:null
     };
     if(type==="cameraman"){
-      e.alerted=false;e.alertLostTime=0;e.alertTargetUntil=0;
+      e.alerted=false;e.spotted=false;e.trackingActive=false;e.screechUntil=0;e.alertTargetUntil=0;e.nextAlertAt=0;
+      e.alertStartedAt=0;e.alertPulseTime=0;e.auraRadius=6;
+      const aura=new THREE.Group();aura.position.y=1.45;aura.visible=false;group.add(aura);
+      const greenFill=new THREE.Mesh(new THREE.SphereGeometry(1,28,20),new THREE.MeshBasicMaterial({color:0x39ff9b,transparent:true,opacity:.055,depthWrite:false,side:THREE.DoubleSide}));
+      const greenWire=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),new THREE.MeshBasicMaterial({color:0x39ff9b,transparent:true,opacity:.26,wireframe:true,depthWrite:false,side:THREE.DoubleSide}));
+      aura.add(greenFill,greenWire);
+      const pulses=[];
+      for(let i=0;i<2;i++){
+        const pulse=new THREE.Mesh(new THREE.SphereGeometry(1,22,16),new THREE.MeshBasicMaterial({color:0x35bfff,transparent:true,opacity:0,wireframe:true,depthWrite:false,side:THREE.DoubleSide}));
+        pulse.visible=false;aura.add(pulse);pulses.push(pulse);
+      }
+      e.alertAura={group:aura,greenFill,greenWire,pulses};
     }
     this.entities.push(e);
     this.modelLibrary.attach(e).catch(()=>{});
@@ -4875,7 +4895,7 @@ class EntityManager{
   spawnForChunks(){
     const level0Blackout=this.game.level.id==="0";
     const pools={
-      "0":["smiler","skinstealer","hound"],
+      "0":["smiler","skinstealer","hound","cameraman"],
       "1":["duller","hound","skinstealer","smiler","clump","crawler","wretch"],
       "2":["smiler","hound","deathmoth"],
       "3":["hound","deathmoth","skinstealer","faceling","wretch","clump","smiler","deathrat"],
@@ -4920,13 +4940,31 @@ class EntityManager{
     const side=new THREE.Vector3(-forward.z,0,forward.x);
     return p.position.clone().addScaledVector(forward,-r).addScaledVector(side,Math.sin(a)*3);
   }
+  cameramanAuraRadius(e){
+    const origin=e.group.position,maxRadius=10,clearances=[];
+    for(let i=0;i<12;i++){
+      const angle=i/12*Math.PI*2,dx=Math.cos(angle),dz=Math.sin(angle);
+      let clearance=maxRadius;
+      for(let radius=.75;radius<=maxRadius;radius+=.5){
+        const probe=new THREE.Vector3(origin.x+dx*radius,0,origin.z+dz*radius);
+        const resolved=this.game.world.collision(probe,.24);
+        if(Math.hypot(resolved.x-probe.x,resolved.z-probe.z)>.12){clearance=Math.max(.75,radius-.5);break}
+      }
+      clearances.push(clearance);
+    }
+    const average=clearances.reduce((sum,value)=>sum+value,0)/clearances.length;
+    return THREE.MathUtils.clamp(4.25+average*.42,4.5,9.5);
+  }
   alertCameraman(e,p,d){
-    e.alerted=true;e.alertLostTime=0;e.alertTargetUntil=this.game.gameTime+28;
+    e.alerted=true;e.trackingActive=true;e.alertStartedAt=this.game.gameTime;e.alertPulseTime=0;
+    e.alertTargetUntil=this.game.gameTime+28;e.nextAlertAt=this.game.gameTime+30;
+    e.auraRadius=this.cameramanAuraRadius(e);
+    const duration=this.game.audio.playCameramanAlert?.(Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw));
+    if(!duration)this.game.audio.entityCue?.("cameraman","alert",d,Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw));
+    e.screechUntil=this.game.gameTime+(typeof duration==="number"?duration:duration?5.5:4.5);
     const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=true;
-    const pan=Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw);
-    if(!this.game.audio.playCameramanAlert?.(pan))this.game.audio.entityCue?.("cameraman","alert",d,pan);
     for(const bacteria of this.entities){
-      if(bacteria.type!=="bacteria")continue;
+      if(bacteria.type!=="bacteria"&&bacteria.type!=="hound")continue;
       const distance=bacteria.group.position.distanceTo(p.position);
       if(distance>110)continue;
       bacteria.lastSeen=null;bacteria.lastHeard=p.position.clone();
@@ -4942,24 +4980,40 @@ class EntityManager{
       e.cool-=dt;e.age+=dt;e.motion=Math.max(0,e.motion-dt*2);
       const visible=entityLineOfSight(this.game,e,p),light=p.flashlight;
       const heard=entityNoise(this.game,e);
-      if(visible)e.lastSeen=p.position.clone();
-      if(heard)e.lastHeard=p.position.clone();
+      if(visible&&(e.type!=="cameraman"||d<e.def.range))e.lastSeen=p.position.clone();
+      if(heard&&e.type!=="cameraman")e.lastHeard=p.position.clone();
       if(e.type==="cameraman"){
-        if(visible&&d<e.def.range){
-          e.alertLostTime=0;
+        if(e.alerted&&this.game.gameTime>=e.screechUntil)e.alerted=false;
+        e.spotted=visible&&d<e.def.range;
+        if(e.spotted){
+          e.trackingActive=true;
           e.alertTargetUntil=this.game.gameTime+28;
-          if(!e.alerted)this.alertCameraman(e,p,d);
-        }else if(e.alerted){
-          e.alertLostTime+=dt;
-          if(e.alertLostTime>16)e.alerted=false;
+          if(this.game.gameTime>=e.nextAlertAt)this.alertCameraman(e,p,d);
         }
-        if(!e.alerted&&this.game.gameTime>=e.alertTargetUntil){
+        if(e.trackingActive&&!visible&&this.game.gameTime>=e.alertTargetUntil){
+          e.trackingActive=false;e.lastSeen=null;
           const screen=e.group.userData.parts?.recordingScreen;
           if(screen)screen.visible=false;
-          if(!visible&&e.lastSeen){
-            e.lastSeen=null;
-            if(!heard)e.lastHeard=null;
-          }
+        }
+        const aura=e.alertAura;
+        if(aura){
+          aura.group.visible=e.alerted;
+          if(e.alerted){
+            aura.greenFill.scale.setScalar(e.auraRadius);
+            aura.greenWire.scale.setScalar(e.auraRadius*1.002);
+            e.alertPulseTime+=dt;
+            for(let i=0;i<aura.pulses.length;i++){
+              const phase=((e.alertPulseTime+i*.62)%1.45)/1.45;
+              const pulse=aura.pulses[i];pulse.visible=true;
+              pulse.scale.setScalar(Math.max(.12,phase*e.auraRadius));
+              pulse.material.opacity=(1-phase)*.34;
+            }
+          }else for(const pulse of aura.pulses){pulse.visible=false;pulse.material.opacity=0;}
+        }
+        // The forcefield is spherical and deliberately checks through walls.
+        if(e.alerted&&!this.game.admin?.god){
+          const dy=p.position.y-(e.group.position.y+1.45);
+          if(Math.hypot(dx,dy,dz)<=e.auraRadius){this.game.die("THE CAMERAMAN'S SCREECH CAUGHT YOU.");continue}
         }
       }
       if(this.game.level.id==="3"&&e.squadId&&(visible||heard)){
@@ -4971,7 +5025,7 @@ class EntityManager{
         }
       }
       const target=e.lastSeen||e.lastHeard;
-      if(target){
+      if(target&&!(e.type==="cameraman"&&e.alerted)){
         const step=this.game.level.id==="0"?2.0:Math.max(1.5,Math.min(2.4,this.game.level.cellSize*.34));
         const pathKey=entityPathKey(e.group.position,target,step);
         if(!e.path||e.pathKey!==pathKey||e.pathTimer<=0){
@@ -4985,7 +5039,7 @@ class EntityManager{
       }
       if(d>72&&e.key.startsWith("manual:")){this.game.scene.remove(e.group);this.entities=this.entities.filter(x=>x!==e);continue}
       const def=e.def;
-      if(e.type==="bacteria"&&(e.cameramanTargetUntil||0)>this.game.gameTime){
+      if((e.type==="bacteria"||e.type==="hound")&&(e.cameramanTargetUntil||0)>this.game.gameTime){
         e.state=visible&&d<def.range?"chase":"investigate";
       }else if(this.game.level.id==="4"){
         // Level 4 is overwhelmingly quiet. Rare Hound/Duller sightings should
@@ -4995,9 +5049,9 @@ class EntityManager{
         else if(visible&&d<9)e.state="observe";
         else e.state="idle";
       }else if(def.behavior==="cameraman"){
-        if(visible&&d<def.range)e.state="observe";
-        else if(e.lastSeen&&this.game.gameTime<e.alertTargetUntil)e.state="investigate";
-        else if(heard&&d<def.range+8)e.state="investigate";
+        if(e.alerted)e.state="alert";
+        else if(visible&&d<def.range)e.state="chase";
+        else if(e.trackingActive&&e.lastSeen&&this.game.gameTime<e.alertTargetUntil)e.state="investigate";
         else e.state="idle";
       }else if(def.behavior==="light"){
         // Smilers are drawn toward light. Eye contact/slow movement keeps the
@@ -5051,17 +5105,17 @@ class EntityManager{
           const desired=target.clone().sub(e.group.position);
           if(desired.length()>1.5)steerAroundWalls(this.game,e,desired,dt);
           else if(e.type==="cameraman"){
-            e.alertTargetUntil=this.game.gameTime;
-            e.lastSeen=null;
-            if(!heard)e.lastHeard=null;
+            e.alertTargetUntil=this.game.gameTime;e.trackingActive=false;e.lastSeen=null;
+            const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=false;
             e.state="idle";
           }else e.state="stalk";
         }
       }else if(e.state==="stalk"){
         const point=this.chooseStalkPoint(e,p),desired=point.sub(e.group.position);
         if(desired.length()>2)steerAroundWalls(this.game,e,desired,dt);
-      }else if(e.state==="observe"){
-        e.group.rotation.y=Math.atan2(dx,dz);e.motion=0;
+      }else if(e.state==="observe"||e.state==="alert"){
+        const focus=e.lastSeen||p.position;
+        e.group.rotation.y=Math.atan2(focus.x-e.group.position.x,focus.z-e.group.position.z);e.motion=0;
       }
       if(def.behavior==="light"&&light&&d<8)this.game.triggerFear(.01);
       if(d<def.attack&&!this.game.admin?.god&&(e.state==="chase"||e.type==="cameraman")){

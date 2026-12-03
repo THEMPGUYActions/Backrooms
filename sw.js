@@ -1,15 +1,15 @@
-const CACHE_NAME="backrooms-assets-v80";
+const CACHE_NAME="backrooms-assets-v81";
 const CORE=[
   "index.html",
   "styles.css",
   "src/main.js?v=20261201-level10-hedgerows1",
-  "src/game.js?v=20261203-cameraman-tracking2",
+  "src/game.js?v=20261203-cameraman-accurate1",
   "src/entity-models.js",
   "src/assets.js?v=20261130-level9-suburbs2",
   "src/level1-wet.js?v=20261120-l2-pipe-uv-junctions2",
   "src/input.js?v=20261120-l2-pipe-uv-junctions2",
   "src/levels.js?v=20261130-level9-suburbs2",
-  "src/audio.js?v=20261203-cameraman-audio2",
+  "src/audio.js?v=20261203-cameraman-accurate1",
   "src/admin.js?v=20261201-admin-stream2",
   "src/fixes.js?v=20261125-manila-dispatch2",
   "favicon.svg"

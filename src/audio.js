@@ -537,7 +537,7 @@ export class AudioDirector{
     this.cameramanAlertPlaybacks.add(playback);
     source.onended=()=>this.cameramanAlertPlaybacks.delete(playback);
     source.start(0,offset);
-    return true;
+    return playback.duration;
   }
   getCameramanAlertEffect(dt){
     let shake=0,blur=0;

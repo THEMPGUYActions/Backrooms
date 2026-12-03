@@ -388,9 +388,13 @@ async function checkLevelEnvironment(){
 
 
   if(!game.includes("pushLevel0Baseboard")||!game.includes("trimToeGeom")||!game.includes("addLevel0Outlet"))fail("Level 0 needs visible cove baseboards and detailed duplex outlets");
-  if(game.includes("alertPulse")||game.includes("new THREE.SphereGeometry(1,18,12)"))fail("Cameraman must not render the removed spherical alert effect");
-  if(!game.includes("e.lastSeen&&this.game.gameTime<e.alertTargetUntil")||!game.includes("e.alertTargetUntil=this.game.gameTime+28"))fail("Cameraman must continue tracking the last visible player position after its screech");
+  if(!game.includes("e.trackingActive&&e.lastSeen")||!game.includes("e.alertTargetUntil=this.game.gameTime+28"))fail("Cameraman must continue tracking the last visible player position after its screech");
   if(!audio.includes("onsetFrame*windowSize/buffer.sampleRate")||!audio.includes("source.start(0,offset)"))fail("Cameraman recordings must skip detected leading silence when playback starts");
+  if(!game.includes("new THREE.SphereGeometry(1,28,20)")||!game.includes("cameramanAuraRadius(e)"))fail("Cameraman must render its green spherical aura with location-dependent radius");
+  if(!game.includes("Math.hypot(dx,dy,dz)<=e.auraRadius"))fail("Cameraman's spherical kill aura must check range without wall line-of-sight");
+  if(!game.includes('e.state="alert"')||!game.includes("e.trackingActive&&e.lastSeen"))fail("Cameraman must remain stationary while screeching, then track the last seen player");
+  if(!game.includes("proximityBlur=Math.max"))fail("Cameraman screech blur must depend on player proximity");
+  if(!game.includes('bacteria.type!=="bacteria"&&bacteria.type!=="hound"')||!game.includes('(e.type==="bacteria"||e.type==="hound")&&(e.cameramanTargetUntil||0)>this.game.gameTime'))fail("Cameraman alert must lure the available Howler-like pursuer to the player's position");
   if(!assets.includes('level.id==="0"?0xd7d3c8'))fail("Level 0 cove base must use its aged ivory trim material");
   if(!game.includes("this.sky.visible=openSky")||!game.includes('this.oceanSky.visible=this.level.id==="7"')||!game.includes("sunY=this.level.id==="))fail("Daylight levels must use their authored sky systems with an above-horizon sun");
   if(!game.includes("isForcedManila")||!game.includes("forceLevel0ManilaRoom"))fail("Manila Room must have a deterministic admin-generation path");
@@ -472,7 +476,7 @@ async function checkStartupAndLevelPresentation(){
   if(!game.includes("ensureAroundBudgeted(p.x,p.z,2)")||!game.includes("ensureAroundBudgeted(x,z,budget=2)")||!game.includes("const maxBuilds=Math.max(1,Math.floor(budget)||1)")||!game.includes("if(!options.deferChunkStreaming)this.world.ensureAround(this.player.position.x,this.player.position.z)")||!game.includes('this.setLevel(id,{deferChunkStreaming:true})'))fail("Runtime chunk streaming must build a bounded number of chunks per frame and prioritize the destination chunk");
   if(!admin.includes("const targetWorldSize=level.cellSize*(level.gridSize||16)")||!admin.includes("deferChunkStreaming:true"))fail("Admin teleports must compute Manila coordinates in the destination level and defer full-radius generation");
   if(!admin.includes("await this.game.world.ensureAroundAsync(x,z)")||!admin.includes("this.game.world.ensureAroundBudgeted(x,z,2)")||!admin.includes("const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec,deferChunkStreaming:true})"))fail("Admin teleports must use target-first, budgeted/async destination streaming");
-  if(!sw.includes("backrooms-assets-v80"))fail("Service-worker cache version must change when startup and scene bundles change");
+  if(!sw.includes("backrooms-assets-v81"))fail("Service-worker cache version must change when startup and scene bundles change");
   for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
     if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }
