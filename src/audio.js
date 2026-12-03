@@ -46,7 +46,7 @@ export class AudioDirector{
     this.volume=Number(localStorage.getItem("br.volume")??.65);
     this.redZoneSource=null;this.redZoneGain=null;this.redZoneStartedAt=0;this.redZoneDuration=0;this.redZoneLoading=null;
     this.redZoneMedia=null;this.redZoneMediaSource=null;this.redZoneMediaGain=null;this.redZoneMediaUnlocked=false;this.redZoneMetadataPromise=null;this.redZonePrimePromise=null;this.redZoneClockStartedAt=0;
-    this.cameramanAlertEnvelopes=new Map();this.cameramanAlertPlaybacks=new Set();
+    this.cameramanAlertEnvelopes=new Map();this.cameramanAlertPlaybacks=new Set();this.spatialEmitters=new Set();this.listenerPosition=null;
   }
   createImpulse(seconds=1.6,decay=2.8){
     const length=Math.floor(this.ctx.sampleRate*seconds),buffer=this.ctx.createBuffer(2,length,this.ctx.sampleRate);
@@ -522,29 +522,63 @@ export class AudioDirector{
   }
   click(){this.tone(420,.03,"square",.02);this.tone(70,.07,"sine",.01)}
 
-  playCameramanAlert(pan=0){
+  setAudioPosition(node,position){
+    if(!node||!position)return;
+    const x=position.x||0,y=position.y||0,z=position.z||0;
+    if(node.positionX){
+      const now=this.ctx.currentTime;
+      node.positionX.setTargetAtTime(x,now,.025);node.positionY.setTargetAtTime(y,now,.025);node.positionZ.setTargetAtTime(z,now,.025);
+    }else node.setPosition?.(x,y,z);
+  }
+  updateListener(position,forward={x:0,y:0,z:-1}){
+    if(!this.ready||!this.ctx||!position)return;
+    this.listenerPosition=position.clone?.()||{x:position.x,y:position.y,z:position.z};
+    const listener=this.ctx.listener,now=this.ctx.currentTime;
+    if(listener.positionX){
+      listener.positionX.setTargetAtTime(position.x,now,.025);listener.positionY.setTargetAtTime(position.y,now,.025);listener.positionZ.setTargetAtTime(position.z,now,.025);
+      listener.forwardX.setTargetAtTime(forward.x,now,.025);listener.forwardY.setTargetAtTime(forward.y,now,.025);listener.forwardZ.setTargetAtTime(forward.z,now,.025);
+      listener.upX.setTargetAtTime(0,now,.025);listener.upY.setTargetAtTime(1,now,.025);listener.upZ.setTargetAtTime(0,now,.025);
+    }else{
+      listener.setPosition?.(position.x,position.y,position.z);listener.setOrientation?.(forward.x,forward.y,forward.z,0,1,0);
+    }
+    for(const playback of this.cameramanAlertPlaybacks){
+      if(playback.entity?.position){const source=playback.entity.position;this.setAudioPosition(playback.panner,{x:source.x,y:source.y+1.45,z:source.z})}
+    }
+    for(const emitter of this.spatialEmitters){
+      if(emitter.entity?.position){const source=emitter.entity.position;this.setAudioPosition(emitter.panner,{x:source.x,y:source.y+1.45,z:source.z})}
+    }
+  }
+  playCameramanAlert(entity=null){
     if(!this.ready||!this.ctx)return false;
     const available=[1,2,3].map(i=>"cameraman_alert_"+i).filter(key=>this.buffers.has(key));
     if(!available.length)return false;
     const key=available[Math.floor(Math.random()*available.length)],buffer=this.buffers.get(key);
     const source=this.ctx.createBufferSource();source.buffer=buffer;
     const gain=this.ctx.createGain();gain.gain.value=.92;
-    const panner=this.ctx.createStereoPanner();panner.pan.value=clamp(pan,-1,1);
+    const panner=this.ctx.createPanner();panner.panningModel="HRTF";panner.distanceModel="inverse";panner.refDistance=2;panner.maxDistance=150;panner.rolloffFactor=1.25;panner.coneInnerAngle=360;panner.coneOuterAngle=360;panner.coneOuterGain=1;
+    const sourcePosition=entity?.position?{x:entity.position.x,y:entity.position.y+1.45,z:entity.position.z}:this.listenerPosition;
+    this.setAudioPosition(panner,sourcePosition);
     source.connect(gain).connect(panner).connect(this.master);
     const analysis=this.cameramanAlertEnvelopes.get(key)||{levels:new Float32Array(),windowSeconds:.02,offset:0};
     const offset=Math.min(analysis.offset,Math.max(0,buffer.duration-.05));
-    const playback={source,key,startedAt:this.ctx.currentTime,duration:buffer.duration-offset,offset,windowSeconds:analysis.windowSeconds,envelope:analysis.levels,level:0};
+    const playback={source,panner,entity,key,startedAt:this.ctx.currentTime,duration:buffer.duration-offset,offset,windowSeconds:analysis.windowSeconds,envelope:analysis.levels,level:0};
     this.cameramanAlertPlaybacks.add(playback);
-    source.onended=()=>this.cameramanAlertPlaybacks.delete(playback);
+    source.onended=()=>{this.cameramanAlertPlaybacks.delete(playback);source.disconnect();gain.disconnect();panner.disconnect()};
     source.start(0,offset);
     return playback.duration;
   }
-  cameramanDeath(){
-    if(!this.ready)return;
-    // Original low-frequency signal, intentionally unlike the game's jumpscare cue.
-    this.tone(39,4.1,"sine",.105);
-    this.tone(53,3.7,"triangle",.052);
-    this.noise(3.2,.012,145);
+  cameramanDeath(entity=null){
+    if(!this.ready||!this.ctx)return;
+    const panner=this.ctx.createPanner();panner.panningModel="HRTF";panner.distanceModel="inverse";panner.refDistance=2;panner.maxDistance=150;panner.rolloffFactor=1.25;
+    const position=entity?.position?{x:entity.position.x,y:entity.position.y+1.45,z:entity.position.z}:this.listenerPosition;
+    this.setAudioPosition(panner,position);panner.connect(this.master);
+    const emitter={panner,entity};this.spatialEmitters.add(emitter);
+    let activeSources=3;const releasePanner=()=>{activeSources--;if(activeSources===0){this.spatialEmitters.delete(emitter);panner.disconnect()}};
+    for(const [frequency,duration,wave,level] of [[39,4.1,"sine",.105],[53,3.7,"triangle",.052]]){
+      const oscillator=this.ctx.createOscillator(),gain=this.ctx.createGain();oscillator.type=wave;oscillator.frequency.value=frequency;gain.gain.setValueAtTime(level,this.ctx.currentTime);gain.gain.setTargetAtTime(.00001,this.ctx.currentTime+duration-.35,.12);oscillator.connect(gain).connect(panner);oscillator.start();oscillator.stop(this.ctx.currentTime+duration);
+      oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();releasePanner()};
+    }
+    const noise=this.ctx.createBufferSource();noise.buffer=this.createNoiseLoop(3.2);const filter=this.ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=145;const gain=this.ctx.createGain();gain.gain.value=.012;noise.connect(filter).connect(gain).connect(panner);noise.start();noise.stop(this.ctx.currentTime+3.2);noise.onended=()=>{noise.disconnect();filter.disconnect();gain.disconnect();releasePanner()};
   }
   getCameramanAlertEffect(dt){
     let shake=0,blur=0;

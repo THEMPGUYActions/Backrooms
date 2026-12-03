@@ -384,7 +384,8 @@ class Chunk{
       }
       this.level0SpawnCell={x:Math.floor(cells/2),z:Math.floor(cells/2)};
       this.level0Blackout=this.level0Region.type==="blackout";
-      if(this.level0Blackout&&cycleHash(this.game.seed,this.cx,this.cz+0x4b1)<.34)this.entitySpawn=true;
+      const spawnDistance=Math.hypot(this.cx,this.cz);
+      if(this.level0Blackout?cycleHash(this.game.seed,this.cx,this.cz+0x4b1)<.34:spawnDistance>=.75&&cycleHash(this.game.seed,this.cx,this.cz+0x4b1)<.14)this.entitySpawn=true;
       this.level0PillarArea=this.level0Region.type==="pillars";
       this.level0HoleArea=this.level0Region.type==="holes";
       this.level0RedRoom=this.level0Region.type==="red";
@@ -4244,7 +4245,6 @@ class WorldStreamer{
     const out=[];
     for(const c of this.chunks.values()){
       if(!c.entitySpawn)continue;
-      if(this.game.level.id==="0"&&!c.level0Blackout)continue;
       if(this.game.level.id==="1"&&this.game.lightState!=="BLACKOUT")continue;
       out.push(c);
     }
@@ -4257,19 +4257,19 @@ class Player{
     this.game=game;this.position=new THREE.Vector3(0,1.72,0);this.velocity=new THREE.Vector3();this.collisionProbe=new THREE.Vector3();this.verticalVelocity=0;this.yaw=0;this.pitch=0;
     this.health=100;this.stamina=100;this.hydration=100;this.sanity=100;
     this.flashlight=true;this.flashBattery=100;
-    this.eyeY=1.72;this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=62;this.cameramanShake=0;this.cameramanBlur=0;this.flashWarmup=1.15;this.redFlashBoost=1;this.inOcean=false;this.parkingFloor=0;
+    this.eyeY=1.72;this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=78;this.cameramanShake=0;this.cameramanBlur=0;this.flashWarmup=1.15;this.redFlashBoost=1;this.inOcean=false;this.parkingFloor=0;
     this.viewYaw=0;this.viewPitch=0;
   }
   reset(){
     this.position.set(0,this.eyeY,0);this.velocity.set(0,0,0);this.verticalVelocity=0;this.yaw=0;this.pitch=0;this.viewYaw=0;this.viewPitch=0;
-    this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=62;this.cameramanShake=0;this.cameramanBlur=0;
+    this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=78;this.cameramanShake=0;this.cameramanBlur=0;
     this.health=this.stamina=this.hydration=this.sanity=100;this.flashBattery=100;
     this.flashlight=this.game.startFlash;
     this.inOcean=false;
     this.parkingFloor=0;
     this.flashWarmup=1.15;
     this.redFlashBoost=1;
-    this.game.camera.fov=62;this.game.camera.updateProjectionMatrix();
+    this.game.camera.fov=78;this.game.camera.updateProjectionMatrix();
     this.game.camera.position.set(0,this.eyeY,0);this.game.camera.rotation.set(0,0,0,"YXZ");
   }
   update(dt){
@@ -4430,7 +4430,9 @@ class Player{
     cameraTarget.y=this.position.y+bobY+breathing+shakeY+alertY+(this.inOcean?Math.sin(this.game.gameTime*1.7)*.025+this.verticalVelocity*.012:0);
     this.game.camera.position.lerp(cameraTarget,1-Math.exp(-dt*18));
 
-    const targetFov=THREE.MathUtils.clamp(62+Math.hypot(this.velocity.x,this.velocity.z)*.72,62,67);
+    // A natural wide-angle first-person lens; sprint widens slightly without
+    // introducing fisheye distortion or an impossible 360-degree perspective.
+    const targetFov=THREE.MathUtils.clamp(78+Math.hypot(this.velocity.x,this.velocity.z)*.9,78,84);
     this.cameraFov+=(targetFov-this.cameraFov)*(1-Math.exp(-dt*8));
     if(Math.abs(this.game.camera.fov-this.cameraFov)>.01){this.game.camera.fov=this.cameraFov;this.game.camera.updateProjectionMatrix()}
     this.game.camera.rotation.set(this.viewPitch,this.viewYaw,roll,"YXZ");
@@ -4477,7 +4479,7 @@ class Player{
 
     const level9Flashlight=this.game.level.id==="9",flashlightScale=level9Flashlight?6:1,flashlightRange=level9Flashlight?36:25;
     this.game.flash.distance=flashlightRange;
-    this.game.flash.angle=level9Flashlight?.62:.55;
+    this.game.flash.angle=level9Flashlight?.72:.68;
     this.game.flash.penumbra=.82;
     this.game.flash.decay=2;
     const warmup=1-Math.min(1,this.flashWarmup/1.15);
@@ -4489,7 +4491,7 @@ class Player{
       : 0;
 
     this.game.flashFill.distance=flashlightRange;
-    this.game.flashFill.angle=level9Flashlight?.29:.25;
+    this.game.flashFill.angle=level9Flashlight?.38:.34;
     this.game.flashFill.penumbra=.58;
     this.game.flashFill.decay=2;
     // The tighter center hotspot carries most of the throw; both cones
@@ -4894,17 +4896,27 @@ class EntityManager{
   }
   summon(type){
     if(!ENTITY_TYPES[type])return false;
-    const p=this.game.player,angle=p.viewYaw;
-    const forward=new THREE.Vector3(-Math.sin(angle),0,-Math.cos(angle));
-    const side=new THREE.Vector3(-forward.z,0,forward.x);
-    const pos=p.position.clone().addScaledVector(forward,Math.max(6,this.game.level.cellSize*1.8)).addScaledVector(side,((this.serial%3)-1)*3);
-    pos.y=0;const e=this.create(type,pos);if(!e)return false;
+    const player=this.game.player,origin=player.position,offset=this.serial%16;
+    let position=null;
+    for(const radius of [9,11,13,15]){
+      for(let i=0;i<16;i++){
+        const angle=(i+offset)*Math.PI/8;
+        const candidate=new THREE.Vector3(origin.x+Math.cos(angle)*radius,0,origin.z+Math.sin(angle)*radius);
+        const resolved=this.game.world.collision(candidate,.55);
+        if(Math.hypot(resolved.x-candidate.x,resolved.z-candidate.z)>.18)continue;
+        if(this.entities.some(entity=>Math.hypot(entity.group.position.x-candidate.x,entity.group.position.z-candidate.z)<3.5))continue;
+        position=candidate;break;
+      }
+      if(position)break;
+    }
+    if(!position){this.game.toast("NO CLEAR SPAWN POINT NEARBY",1.6);return false}
+    const e=this.create(type,position);if(!e)return false;
     this.game.triggerFear(.12);this.game.toast("SUMMONED "+e.def.label.toUpperCase(),1.4);return true;
   }
   spawnForChunks(){
     const level0Blackout=this.game.level.id==="0";
     const pools={
-      "0":["smiler","skinstealer","hound","cameraman"],
+      "0":["bacteria","smiler","skinstealer","hound","cameraman"],
       "1":["duller","hound","skinstealer","smiler","clump","crawler","wretch"],
       "2":["smiler","hound","deathmoth"],
       "3":["hound","deathmoth","skinstealer","faceling","wretch","clump","smiler","deathrat"],
@@ -4932,6 +4944,12 @@ class EntityManager{
       for(let member=0;member<groupCount;member++){
         const angle=member/groupCount*Math.PI*2+rng.next()*.3,offset=groupCount>1?2.2+member*.35:0;
         const position=new THREE.Vector3(baseX+Math.cos(angle)*offset,0,baseZ+Math.sin(angle)*offset);
+        if(this.game.level.id==="0") {
+          const distance=Math.hypot(position.x-this.game.player.position.x,position.z-this.game.player.position.z);
+          if(distance<18||distance>58)continue;
+          const resolved=this.game.world.collision(position,.42);
+          if(Math.hypot(resolved.x-position.x,resolved.z-position.z)>.18)continue;
+        }
         const memberType=member===0?type:pool[Math.floor(rng.next()*pool.length)];
         const e=this.create(memberType,position,groupCount>1?key+":"+member:key);
         if(e){
@@ -4968,17 +4986,20 @@ class EntityManager{
     e.alerted=true;e.trackingActive=true;e.alertStartedAt=this.game.gameTime;e.alertPulseTime=0;
     e.alertTargetUntil=this.game.gameTime+28;e.nextAlertAt=this.game.gameTime+30;
     e.auraRadius=this.cameramanAuraRadius(e);
-    const duration=this.game.audio.playCameramanAlert?.(Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw));
-    if(!duration)this.game.audio.entityCue?.("cameraman","alert",d,Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw));
+    const duration=this.game.audio.playCameramanAlert?.(e.group);
+    if(!duration)this.game.audio.entityCue?.("cameraman","alert",d,Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw),e.group);
     e.screechUntil=this.game.gameTime+(typeof duration==="number"?duration:duration?5.5:4.5);
     const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=true;
-    for(const bacteria of this.entities){
-      if(bacteria.type!=="bacteria"&&bacteria.type!=="hound")continue;
-      const distance=bacteria.group.position.distanceTo(p.position);
-      if(distance>110)continue;
-      bacteria.lastSeen=null;bacteria.lastHeard=p.position.clone();
-      bacteria.cameramanTargetUntil=this.game.gameTime+16;
-      bacteria.path=null;bacteria.pathTimer=0;bacteria.state="investigate";
+    let nearestBacteria=null,nearestDistance=Infinity;
+    for(const entity of this.entities){
+      if(entity.type!=="bacteria")continue;
+      const distance=entity.group.position.distanceTo(p.position);
+      if(distance<nearestDistance&&distance<=160){nearestBacteria=entity;nearestDistance=distance}
+    }
+    if(nearestBacteria){
+      nearestBacteria.lastSeen=null;nearestBacteria.lastHeard=p.position.clone();
+      nearestBacteria.cameramanTargetUntil=this.game.gameTime+24;
+      nearestBacteria.path=null;nearestBacteria.pathTimer=0;nearestBacteria.state="investigate";
     }
   }
   update(dt){
@@ -5128,7 +5149,7 @@ class EntityManager{
       }
       if(def.behavior==="light"&&light&&d<8)this.game.triggerFear(.01);
       if(d<def.attack&&!this.game.admin?.god&&(e.state==="chase"||e.type==="cameraman")){
-        if(e.type==="cameraman")this.game.die("THE CAMERAMAN CAUGHT YOU.","cameraman");
+        if(e.type==="cameraman")this.game.die("THE CAMERAMAN CAUGHT YOU.","cameraman",e);
         else this.game.die("THE "+def.label.toUpperCase()+" FOUND YOU.");
         continue;
       }
@@ -5660,7 +5681,7 @@ export class BackroomsGame{
   }
   reachExit(){if(this.level.next)this.changeLevel(this.level.next);else this.ending()}
   ending(){this.paused=true;this.running=false;this.syncPageTitle();document.getElementById("hud").classList.add("hidden");document.getElementById("ending").classList.remove("hidden");document.exitPointerLock?.()}
-  die(copy,cause="normal"){
+  die(copy,cause="normal",sourceEntity=null){
     // Cameraman has a distinct no-jumpscare death: a low-pitched signal and a slow eclipse.
     if(this.dead||this.deathSequenceActive)return;
     const cameramanDeath=cause==="cameraman";
@@ -5679,7 +5700,7 @@ export class BackroomsGame{
     document.getElementById("hud")?.classList.add("hidden");
     document.getElementById("death")?.classList.add("hidden"); // never show the old text panel
     document.exitPointerLock?.();
-    if(cameramanDeath)this.audio.cameramanDeath?.();
+    if(cameramanDeath)this.audio.cameramanDeath?.(sourceEntity?.group||null);
     else this.audio.scare();
     // Other entities use the standard jumpscare staging; Cameraman explicitly does not.
     if(!cameramanDeath){
@@ -5761,7 +5782,7 @@ export class BackroomsGame{
     if(!this.player.flashlight&&this.player.flashBattery<=0){this.audio.click();this.toast("BATTERY EMPTY",1.1);return}
     this.player.flashlight=!this.player.flashlight;
     this.audio.click();
-    this.toast(this.player.flashlight?"Flashlight on":"Flashlight off",.9);
+
   }
   isDark(){if(this.level.id==="2")return true;if(this.lightState==="BLACKOUT")return true;return !this.player.flashlight}
   triggerFear(amount=.25){this.horror=Math.max(this.horror,Math.max(0,Math.min(1,amount)));this.player.shake=Math.min(.055,this.player.shake+amount*.07)}
@@ -6263,8 +6284,8 @@ export class BackroomsGame{
         }
         this.vhsPass.uniforms.fear.value=1;
       }
-      // Only standard deaths need the entity's staged jumpscare pose.
-      if(this.deathSequenceType!=="cameraman")try{this.entityManager?.update?.(dt)}catch(_){}
+      this.audio.updateListener?.(this.camera.position,this.camera.getWorldDirection(new THREE.Vector3()));
+      try{this.entityManager?.update?.(dt)}catch(error){console.warn("[Backrooms] Entity update during death sequence failed:",error)}
       if(t>=d){
         this.deathSequenceActive=false;
         this.deathSequenceTime=0;
@@ -6279,7 +6300,7 @@ export class BackroomsGame{
     }
     this.vhsPass.uniforms.time.value=this.gameTime;
     this.vhsPass.uniforms.fear.value=this.horror;
-    this.player.update(dt);this.world.update(dt);this.updateRedZone(dt);this.collectBatteryPickups();this.updateLocalLights();this.entityManager.update(dt);this.quality.update(dt);
+    this.player.update(dt);this.audio.updateListener?.(this.camera.position,this.camera.getWorldDirection(new THREE.Vector3()));this.world.update(dt);this.updateRedZone(dt);this.collectBatteryPickups();this.updateLocalLights();this.entityManager.update(dt);this.quality.update(dt);
     if(this.level.id==="0"){
       const zoneChunk=this.world.chunkAt(this.player.position.x,this.player.position.z);
       const zone=zoneChunk?.level0Region?.type||"maze";
@@ -6309,8 +6330,6 @@ export class BackroomsGame{
       const bar=document.getElementById(id);
       if(bar)bar.style.width=Math.max(0,value)+"%";
     }
-    const status=document.getElementById("status");
-    if(status)status.textContent=this.totalBlackoutActive?"POWER OUT":this.player.flashlight?"LIGHT ON":"LIGHT OFF";
     const battery=document.getElementById("flash-battery");
     if(battery)battery.textContent="BAT "+Math.round(this.player.flashBattery)+"%";
   }
