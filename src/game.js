@@ -31,6 +31,7 @@ const VHSShader={
     fear:{value:0},
     alertBlur:{value:0},
     deathEclipse:{value:0},
+    deathStatic:{value:0},
     resolution:{value:new THREE.Vector2(1,1)}
   },
   vertexShader:`varying vec2 vUv;
@@ -42,6 +43,7 @@ const VHSShader={
     uniform float fear;
     uniform float alertBlur;
     uniform float deathEclipse;
+    uniform float deathStatic;
     uniform vec2 resolution;
     varying vec2 vUv;
     out vec4 backroomsFragColor;
@@ -119,6 +121,16 @@ const VHSShader={
       // A zero radius would otherwise leave only a tiny center aperture visible.
       float eclipseMask=deathEclipse>0.0?1.0-smoothstep(deathEclipse,deathEclipse+.035,length(eclipseP)):1.0;
       c*=eclipseMask;
+
+      // Separate analog signal-loss layer for deaths caused by other entities.
+      float staticFrame=floor(time*30.0);
+      float staticFine=hash(floor(vUv*resolution*1.05)+vec2(staticFrame*19.0,staticFrame*37.0));
+      float staticCoarse=hash(floor(vUv*resolution/5.0)+vec2(staticFrame*7.0,staticFrame*13.0));
+      float staticLine=step(.965,hash(vec2(floor(vUv.y*resolution.y/3.0),staticFrame*1.7)));
+      float staticBand=1.0-smoothstep(0.0,.035,abs(fract(vUv.y*8.0-time*.72)-.5));
+      float staticSnow=clamp(staticFine*.68+staticCoarse*.22+staticLine*.22+staticBand*.10,0.0,1.0);
+      vec3 staticColor=vec3(staticSnow*.88,staticSnow*.91,staticSnow);
+      c=mix(c,staticColor,clamp(deathStatic,0.0,1.0));
 
       backroomsFragColor=vec4(max(c,0.0),1.0);
     }`
@@ -5035,6 +5047,9 @@ class EntityManager{
             for(let i=0;i<aura.pulses.length;i++){
               const phase=((e.alertPulseTime+i*.62)%1.45)/1.45;
               const pulse=aura.pulses[i];pulse.visible=true;
+              pulse.rotation.y+=dt*(.72+i*.19);
+              pulse.rotation.x+=dt*(.21+i*.07);
+              pulse.rotation.z+=dt*(.13+i*.05);
               pulse.scale.setScalar(Math.max(.12,phase*e.auraRadius));
               pulse.material.opacity=(1-phase)*.34;
             }
@@ -5585,7 +5600,7 @@ export class BackroomsGame{
   restart(){
     document.getElementById("death").classList.add("hidden");document.getElementById("ending").classList.add("hidden");document.getElementById("pause").classList.add("hidden");
     this.seed=(Math.random()*2147483647)|0;this.levelId="0";this.setLevel("0");this.player.reset();this.world.ensureAround(0,0);const requested=this.world.level0SpawnPoint(),spawn=this.world.findSafeSpawn(requested.x,requested.z,.46);this.player.position.set(spawn.x,this.player.eyeY,spawn.z);
-    this.running=true;this.paused=false;this.dead=false;this.deathSequenceActive=false;this.deathSequenceTime=0;this.deathSequenceType="normal";this.deathCameraStartY=null;if(this.vhsPass)this.vhsPass.uniforms.deathEclipse.value=0;this.introActive=false;this.syncPageTitle();document.getElementById("hud").classList.remove("hidden");
+    this.running=true;this.paused=false;this.dead=false;this.deathSequenceActive=false;this.deathSequenceTime=0;this.deathSequenceType="normal";this.deathCameraStartY=null;if(this.vhsPass){this.vhsPass.uniforms.deathEclipse.value=0;this.vhsPass.uniforms.deathStatic.value=0;}this.introActive=false;this.syncPageTitle();document.getElementById("hud").classList.remove("hidden");
     const mobileControls=document.getElementById("mobile-controls");
     if(this.isTouchLayout()){
       mobileControls?.classList.remove("hidden");
@@ -5686,6 +5701,7 @@ export class BackroomsGame{
     if(this.dead||this.deathSequenceActive)return;
     const cameramanDeath=cause==="cameraman";
     this.deathSequenceType=cameramanDeath?"cameraman":"normal";
+    if(this.vhsPass)this.vhsPass.uniforms.deathStatic.value=cameramanDeath?0:.025;
     this.deathCameraStartY=this.camera.position.y;
     this.deathSequenceActive=true;
     this.deathSequenceTime=0;
@@ -6282,6 +6298,7 @@ export class BackroomsGame{
           this.vhsPass.uniforms.intensity.value=1.55+Math.sin(t*18)*0.18+u*0.35;
           this.vhsPass.uniforms.tracking.value=1.1+Math.sin(t*9.5)*0.35+u*0.55;
         }
+        this.vhsPass.uniforms.deathStatic.value=this.deathSequenceType==="cameraman"?0:.025+.955*((1-Math.exp(-u*4.8))/(1-Math.exp(-4.8)));
         this.vhsPass.uniforms.fear.value=1;
       }
       this.audio.updateListener?.(this.camera.position,this.camera.getWorldDirection(new THREE.Vector3()));
@@ -6293,6 +6310,8 @@ export class BackroomsGame{
           this.vhsPass.uniforms.intensity.value=.72;
           this.vhsPass.uniforms.tracking.value=.28;
           this.vhsPass.uniforms.fear.value=0;
+          this.vhsPass.uniforms.deathStatic.value=0;
+          this.vhsPass.uniforms.deathEclipse.value=0;
         }
         this.restart();
       }

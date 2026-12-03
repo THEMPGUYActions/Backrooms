@@ -383,6 +383,7 @@ async function checkLevelEnvironment(){
   const fixes=await readFile(join(root,"src/fixes.js"),"utf8");
   const audio=await readFile(join(root,"src/audio.js"),"utf8");
   const html=await readFile(join(root,"index.html"),"utf8");
+  const sw=await readFile(join(root,"sw.js"),"utf8");
   if(fixes.includes("adminClass.prototype.teleportManilaRoom="))fail("The Manila fix plugin must not override the canonical admin teleport implementation");
   if(!fixes.includes('button.addEventListener("click",()=>this.teleportManilaRoom())'))fail("The extra Manila admin button must continue to call the canonical teleport method");
   if(!fixes.includes("game.setLevel=(id,options={})=>{")||!fixes.includes("originalSetLevel(id,options)"))fail("Level transition wrappers must forward setLevel options to preserve forced regional destinations");
@@ -396,6 +397,9 @@ async function checkLevelEnvironment(){
   if(!game.includes('e.state="alert"')||!game.includes("e.trackingActive&&e.lastSeen"))fail("Cameraman must remain stationary while screeching, then track the last seen player");
   if(!game.includes("proximityBlur=Math.max"))fail("Cameraman screech blur must depend on player proximity");
   if(!game.includes('cause==="cameraman"')||!game.includes("deathEclipse.value=.78*(1-u)")||!audio.includes("cameramanDeath(entity=null)"))fail("Cameraman deaths must use the no-jumpscare eclipse sequence and low-pitched audio");
+  if(!html.includes("src/main.js?v=20261203-death-static-rotation1")||!sw.includes("src/main.js?v=20261203-death-static-rotation1"))fail("HTML and service worker must load the cache-busted entry module for the death effect update");
+  if(!game.includes("deathStatic:{value:0}")||!game.includes("deathStatic.value=this.deathSequenceType===\"cameraman\"?0:.025+")||!game.includes("staticFine=hash")||!game.includes("deathStatic.value=0"))fail("Non-Cameraman deaths must ramp procedural analog static from transparent to near-full screen");
+  if(!game.includes("pulse.rotation.y+=dt*(.72+i*.19)")||!game.includes("pulse.rotation.x+=dt*(.21+i*.07)"))fail("Cameraman blue forcefield pulses must rotate continuously from elapsed time, independent of player movement");
   if(!game.includes('entity.type!=="bacteria"')||!game.includes('nearestBacteria.cameramanTargetUntil=this.game.gameTime+24')||!game.includes('"0":["bacteria"'))fail("Cameraman alert must lure the nearest spawned Bacteria");
   if(!game.includes("spawnDistance>=.75")||game.includes('if(this.game.level.id==="0"&&!c.level0Blackout)continue'))fail("Level 0 ambient entity spawns must include safe non-blackout chunks");
   if(!game.includes("for(const radius of [9,11,13,15])")||!game.includes("this.game.world.collision(candidate,.55)"))fail("Admin entity summons must use a clear spawn point at a safe distance around the player");
@@ -484,7 +488,7 @@ async function checkStartupAndLevelPresentation(){
   if(!game.includes("ensureAroundBudgeted(p.x,p.z,2)")||!game.includes("ensureAroundBudgeted(x,z,budget=2)")||!game.includes("const maxBuilds=Math.max(1,Math.floor(budget)||1)")||!game.includes("if(!options.deferChunkStreaming)this.world.ensureAround(this.player.position.x,this.player.position.z)")||!game.includes('this.setLevel(id,{deferChunkStreaming:true})'))fail("Runtime chunk streaming must build a bounded number of chunks per frame and prioritize the destination chunk");
   if(!admin.includes("const targetWorldSize=level.cellSize*(level.gridSize||16)")||!admin.includes("deferChunkStreaming:true"))fail("Admin teleports must compute Manila coordinates in the destination level and defer full-radius generation");
   if(!admin.includes("await this.game.world.ensureAroundAsync(x,z)")||!admin.includes("this.game.world.ensureAroundBudgeted(x,z,2)")||!admin.includes("const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec,deferChunkStreaming:true})"))fail("Admin teleports must use target-first, budgeted/async destination streaming");
-  if(!sw.includes("backrooms-assets-v86"))fail("Service-worker cache version must change when startup and scene bundles change");
+  if(!sw.includes("backrooms-assets-v87"))fail("Service-worker cache version must change when startup and scene bundles change");
   for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
     if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }
