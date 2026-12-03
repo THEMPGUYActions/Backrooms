@@ -525,7 +525,11 @@ export class AudioDirector{
         this.tone(base*.72,.52,"triangle",.027*falloff);
         this.tone(base*1.34,.22,"square",.012*falloff);
         this.noise(.42,.026*falloff,variant===1?1450:variant===2?920:1180,pan);
-      }else if(state==="alert"||state==="investigate"){
+      }else if(state==="alert"){
+        this.tone(base*.62,1.05,"triangle",.022*falloff);
+        this.tone(base*.94,.82,"sawtooth",.014*falloff);
+        this.noise(.96,.018*falloff,760,pan);
+      }else if(state==="investigate"){
         this.tone(base*.62,.2,"triangle",.012*falloff);
         this.noise(.18,.009*falloff,760,pan);
       }else{
