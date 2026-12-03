@@ -5043,13 +5043,19 @@ class EntityManager{
           if(e.alerted){
             aura.greenFill.scale.setScalar(e.auraRadius);
             aura.greenWire.scale.setScalar(e.auraRadius*1.002);
+            // The green outer field turns slowly and continuously on its own.
+            aura.greenFill.rotation.y+=dt*.10;
+            aura.greenWire.rotation.y+=dt*.14;
+            aura.greenWire.rotation.x+=dt*.075;
+            aura.greenWire.rotation.z+=dt*.035;
             e.alertPulseTime+=dt;
             for(let i=0;i<aura.pulses.length;i++){
               const phase=((e.alertPulseTime+i*.62)%1.45)/1.45;
               const pulse=aura.pulses[i];pulse.visible=true;
-              pulse.rotation.y+=dt*(.72+i*.19);
-              pulse.rotation.x+=dt*(.21+i*.07);
-              pulse.rotation.z+=dt*(.13+i*.05);
+              // Blue shockwave shells spin distinctly faster than the green field.
+              pulse.rotation.y+=dt*(3.1+i*.35);
+              pulse.rotation.x+=dt*(2.25+i*.25);
+              pulse.rotation.z+=dt*(1.55+i*.18);
               pulse.scale.setScalar(Math.max(.12,phase*e.auraRadius));
               pulse.material.opacity=(1-phase)*.34;
             }
