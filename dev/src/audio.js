@@ -77,7 +77,12 @@ export class AudioDirector{
       envelope[frame]=rms;peak=Math.max(peak,rms);
     }
     if(peak>0)for(let i=0;i<envelope.length;i++)envelope[i]/=peak;
-    return envelope;
+    const threshold=.035,requiredFrames=3;
+    let onsetFrame=0;
+    for(let frame=0;frame<=envelope.length-requiredFrames;frame++){
+      if(envelope[frame]>=threshold&&envelope[frame+1]>=threshold&&envelope[frame+2]>=threshold){onsetFrame=frame;break}
+    }
+    return{levels:envelope,windowSeconds:windowSize/buffer.sampleRate,offset:Math.max(0,onsetFrame*windowSize/buffer.sampleRate-.015)};
   }
   async init(){
     if(this.ready)return;
@@ -526,18 +531,27 @@ export class AudioDirector{
     const gain=this.ctx.createGain();gain.gain.value=.92;
     const panner=this.ctx.createStereoPanner();panner.pan.value=clamp(pan,-1,1);
     source.connect(gain).connect(panner).connect(this.master);
-    const playback={source,key,startedAt:this.ctx.currentTime,duration:buffer.duration,envelope:this.cameramanAlertEnvelopes.get(key)||new Float32Array(),level:0};
+    const analysis=this.cameramanAlertEnvelopes.get(key)||{levels:new Float32Array(),windowSeconds:.02,offset:0};
+    const offset=Math.min(analysis.offset,Math.max(0,buffer.duration-.05));
+    const playback={source,key,startedAt:this.ctx.currentTime,duration:buffer.duration-offset,offset,windowSeconds:analysis.windowSeconds,envelope:analysis.levels,level:0};
     this.cameramanAlertPlaybacks.add(playback);
     source.onended=()=>this.cameramanAlertPlaybacks.delete(playback);
-    source.start();
-    return true;
+    source.start(0,offset);
+    return playback.duration;
+  }
+  cameramanDeath(){
+    if(!this.ready)return;
+    // Original low-frequency signal, intentionally unlike the game's jumpscare cue.
+    this.tone(39,4.1,"sine",.105);
+    this.tone(53,3.7,"triangle",.052);
+    this.noise(3.2,.012,145);
   }
   getCameramanAlertEffect(dt){
     let shake=0,blur=0;
     for(const playback of this.cameramanAlertPlaybacks){
       const elapsed=this.ctx.currentTime-playback.startedAt;
       if(elapsed>=playback.duration){this.cameramanAlertPlaybacks.delete(playback);continue}
-      const sample=playback.envelope[Math.min(playback.envelope.length-1,Math.floor(elapsed/.02))]||0;
+      const sample=playback.envelope[Math.min(playback.envelope.length-1,Math.floor((elapsed+playback.offset)/playback.windowSeconds))]||0;
       const smoothing=1-Math.exp(-dt*(sample>playback.level?30:8));
       playback.level+=(sample-playback.level)*smoothing;
       const level=Math.pow(clamp(playback.level),.72);
