@@ -18,7 +18,7 @@ concurrency:
 jobs:
   bootstrap-entity-assets:
     name: Bootstrap missing entity models
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
@@ -29,13 +29,55 @@ jobs:
           lfs: true
           fetch-depth: 0
 
-      - name: Cache and install FFmpeg for locked audio conversion
+      - name: Check whether locked WAV outputs need FFmpeg
+        id: ffmpeg-needed
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
-        uses: awalsh128/cache-apt-pkgs-action@v2
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync, statSync } from "node:fs";
+          import { join } from "node:path";
+          const lock = JSON.parse(readFileSync("data/audio-assets-lock.json", "utf8"));
+          const needsFfmpeg = Object.entries(lock.files || {}).some(([filename, entry]) => {
+            if (entry.input_format !== "wav") return false;
+            try {
+              const path = join("assets", "audio", filename);
+              const info = statSync(path);
+              const data = readFileSync(path);
+              return !info.isFile() || data.length < 32 || data.length > 8 * 1024 * 1024 || data.subarray(0, 4).toString() !== "OggS";
+            } catch {
+              return true;
+            }
+          });
+          appendFileSync(process.env.GITHUB_OUTPUT, "required=" + needsFfmpeg + "\n");
+          console.log(needsFfmpeg ? "A locked WAV output needs conversion; FFmpeg will be cached/installed." : "All locked WAV outputs are valid; skipping FFmpeg setup.");
+          NODE
+
+      - name: Resolve FFmpeg release version
+        id: ffmpeg-version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && steps.ffmpeg-needed.outputs.required == 'true'
+        shell: bash
+        run: |
+          version="$(curl --fail --silent --show-error --location https://johnvansickle.com/ffmpeg/release-readme.txt | sed -n 's/^[[:space:]]*version:[[:space:]]*//p' | head -n 1)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Could not resolve a valid FFmpeg release version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved FFmpeg $version"
+
+      - name: Restore cached FFmpeg binary
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && steps.ffmpeg-needed.outputs.required == 'true'
+        uses: actions/cache@v4
         with:
-          packages: ffmpeg
-          version: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}
-          execute_install_scripts: true
+          path: ${{ runner.tool_cache }}/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ steps.ffmpeg-version.outputs.version }}
+
+      - name: Setup FFmpeg
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && steps.ffmpeg-needed.outputs.required == 'true'
+        uses: FedericoCarboni/setup-ffmpeg@36c6454b5a2348e7794ba2d82a21506605921e3d # v3
+        with:
+          ffmpeg-version: ${{ steps.ffmpeg-version.outputs.version }}
 
       - name: Bootstrap missing entity binaries
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
@@ -58,7 +100,7 @@ jobs:
   qa:
     name: QA and static build
     needs: bootstrap-entity-assets
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -88,27 +130,17 @@ jobs:
           test -s dist/styles.css
           test -f dist/.nojekyll
 
-      - name: Resolve current stable Chrome version
-        id: chrome-version
+      - name: Use runner-provided Chrome
+        id: setup-chrome
         shell: bash
         run: |
-          version="$(curl --fail --silent --show-error --location \
-            https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json \
-            | node -e 'let input = ""; process.stdin.on("data", chunk => input += chunk); process.stdin.on("end", () => { const version = JSON.parse(input).channels?.Stable?.version; if (!/^\d+\.\d+\.\d+\.\d+$/.test(version ?? "")) process.exit(1); process.stdout.write(version); });')"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Resolved stable Chrome: $version"
-
-      - name: Restore cached Chrome for Testing
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.tool_cache }}/chrome
-          key: chrome-${{ runner.os }}-${{ runner.arch }}-${{ steps.chrome-version.outputs.version }}
-
-      - name: Setup Chrome
-        uses: browser-actions/setup-chrome@v2.2.0
-        with:
-          chrome-version: ${{ steps.chrome-version.outputs.version }}
-          install-dependencies: true
+          chrome_path="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          if [ -z "$chrome_path" ]; then
+            echo "The ubuntu-26.04 runner image does not provide Chrome/Chromium." >&2
+            exit 1
+          fi
+          "$chrome_path" --version
+          echo "chrome-path=$chrome_path" >> "$GITHUB_OUTPUT"
 
       - name: Runtime browser smoke
         run: node scripts/runtime-smoke.mjs

@@ -32,6 +32,7 @@ const VHSShader={
     alertBlur:{value:0},
     deathEclipse:{value:0},
     deathStatic:{value:0},
+    cameramanExposure:{value:0},
     resolution:{value:new THREE.Vector2(1,1)}
   },
   vertexShader:`varying vec2 vUv;
@@ -44,6 +45,7 @@ const VHSShader={
     uniform float alertBlur;
     uniform float deathEclipse;
     uniform float deathStatic;
+    uniform float cameramanExposure;
     uniform vec2 resolution;
     varying vec2 vUv;
     out vec4 backroomsFragColor;
@@ -121,6 +123,14 @@ const VHSShader={
       // A zero radius would otherwise leave only a tiny center aperture visible.
       float eclipseMask=deathEclipse>0.0?1.0-smoothstep(deathEclipse,deathEclipse+.035,length(eclipseP)):1.0;
       c*=eclipseMask;
+
+      // A sphere exposure is only a partial signal collapse, never a forced death.
+      float cameramanPartial=clamp(cameramanExposure,0.0,0.56);
+      float cameramanPartialRadius=cameramanPartial*.72;
+      float cameramanPartialMask=1.0-smoothstep(cameramanPartialRadius,cameramanPartialRadius+.045,length(eclipseP));
+      float cameramanSignalLoss=cameramanPartial*.86;
+      c=mix(c,c*.08,cameramanPartialMask*cameramanSignalLoss);
+      c*=1.0-cameramanPartial*.16;
 
       // Separate analog signal-loss layer for deaths caused by other entities.
       float staticFrame=floor(time*30.0);
@@ -4269,12 +4279,13 @@ class Player{
     this.game=game;this.position=new THREE.Vector3(0,1.72,0);this.velocity=new THREE.Vector3();this.collisionProbe=new THREE.Vector3();this.verticalVelocity=0;this.yaw=0;this.pitch=0;
     this.health=100;this.stamina=100;this.hydration=100;this.sanity=100;
     this.flashlight=true;this.flashBattery=100;
-    this.eyeY=1.72;this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=78;this.cameramanShake=0;this.cameramanBlur=0;this.flashWarmup=1.15;this.redFlashBoost=1;this.inOcean=false;this.parkingFloor=0;
+    this.eyeY=1.72;this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=78;this.cameramanShake=0;this.cameramanBlur=0;this.cameramanExposure=0;this.flashWarmup=1.15;this.redFlashBoost=1;this.inOcean=false;this.parkingFloor=0;
     this.viewYaw=0;this.viewPitch=0;
   }
   reset(){
     this.position.set(0,this.eyeY,0);this.velocity.set(0,0,0);this.verticalVelocity=0;this.yaw=0;this.pitch=0;this.viewYaw=0;this.viewPitch=0;
-    this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=78;this.cameramanShake=0;this.cameramanBlur=0;
+    this.bob=0;this.bobStrength=0;this.shake=0;this.cameraFov=78;this.cameramanShake=0;this.cameramanBlur=0;this.cameramanExposure=0;
+    if(this.game.vhsPass)this.game.vhsPass.uniforms.cameramanExposure.value=0;
     this.health=this.stamina=this.hydration=this.sanity=100;this.flashBattery=100;
     this.flashlight=this.game.startFlash;
     this.inOcean=false;
@@ -4419,27 +4430,39 @@ class Player{
     const sway=Math.sin(this.game.gameTime*.72)*.0022;
     const lateralLean=THREE.MathUtils.clamp(-this.velocity.x*.006,-.035,.035);
     const alertEffect=this.game.audio.getCameramanAlertEffect(dt);
-    let proximityBlur=0;
-    for(const entity of this.game.entities?.entities||[]){
+    let proximityBlur=0,cameramanAuraPressure=0;
+    for(const entity of this.game.entityManager?.entities||[]){
       if(entity.type!=="cameraman"||!entity.alerted)continue;
       const dx=this.position.x-entity.group.position.x,dz=this.position.z-entity.group.position.z;
       const dy=this.position.y-(entity.group.position.y+1.45);
       const distance=Math.hypot(dx,dy,dz);
-      const reach=(entity.auraRadius||6)*1.8;
+      const auraRadius=entity.auraRadius||6;
+      const reach=auraRadius*1.8;
       proximityBlur=Math.max(proximityBlur,THREE.MathUtils.clamp(1-distance/reach,0,1)*5.5);
+      if(!this.game.admin?.god&&distance<=auraRadius){
+        const depth=THREE.MathUtils.clamp(1-distance/auraRadius,0,1);
+        cameramanAuraPressure=Math.max(cameramanAuraPressure,.55+depth*.45);
+      }
     }
+    // Exposure rises gradually inside the field, caps below a full death, and
+    // fades away after escape. It never locks movement or starts the death timer.
+    if(cameramanAuraPressure>0)this.cameramanExposure=Math.min(.56,this.cameramanExposure+dt*.31*cameramanAuraPressure);
+    else this.cameramanExposure=Math.max(0,this.cameramanExposure-dt*.26);
     this.cameramanShake=this.game.settings.shake?alertEffect.shake:0;
     this.cameramanBlur=proximityBlur;
-    if(this.game.vhsPass)this.game.vhsPass.uniforms.alertBlur.value=this.cameramanBlur;
+    if(this.game.vhsPass){
+      this.game.vhsPass.uniforms.alertBlur.value=this.cameramanBlur;
+      this.game.vhsPass.uniforms.cameramanExposure.value=this.cameramanExposure;
+    }
     const alertTime=this.game.gameTime;
     const alertX=(Math.sin(alertTime*31.5)+Math.sin(alertTime*47.3)*.34)*this.cameramanShake*.024;
     const alertY=(Math.sin(alertTime*37.7)+Math.sin(alertTime*53.1)*.28)*this.cameramanShake*.019;
     const alertRoll=Math.sin(alertTime*29.2)*this.cameramanShake*.022;
-    const roll=Math.sin(this.bob)*(.0024+(run?.0032:.00125))*this.bobStrength+sway*.35+lateralLean+alertRoll;
+    const roll=Math.sin(this.bob)*(.0024+(run?.0032:.00125))*this.bobStrength+sway*.35+lateralLean+alertRoll+Math.sin(this.game.gameTime*2.6)*this.cameramanExposure*.018;
     const shakeY=this.shake*Math.sin(this.game.gameTime*31)*.11;
     const side=new THREE.Vector3(Math.cos(this.viewYaw),0,-Math.sin(this.viewYaw));
     const cameraTarget=this.position.clone().addScaledVector(side,bobX+alertX);
-    cameraTarget.y=this.position.y+bobY+breathing+shakeY+alertY+(this.inOcean?Math.sin(this.game.gameTime*1.7)*.025+this.verticalVelocity*.012:0);
+    cameraTarget.y=this.position.y+bobY+breathing+shakeY+alertY-this.cameramanExposure*.72+(this.inOcean?Math.sin(this.game.gameTime*1.7)*.025+this.verticalVelocity*.012:0);
     this.game.camera.position.lerp(cameraTarget,1-Math.exp(-dt*18));
 
     // A natural wide-angle first-person lens; sprint widens slightly without
@@ -5061,11 +5084,8 @@ class EntityManager{
             }
           }else for(const pulse of aura.pulses){pulse.visible=false;pulse.material.opacity=0;}
         }
-        // The forcefield is spherical and deliberately checks through walls.
-        if(e.alerted&&!this.game.admin?.god){
-          const dy=p.position.y-(e.group.position.y+1.45);
-          if(Math.hypot(dx,dy,dz)<=e.auraRadius){this.game.die("THE CAMERAMAN'S SCREECH CAUGHT YOU.","cameraman");continue}
-        }
+        // The spherical field causes recoverable signal loss through walls.
+        // Player.update handles its gradual build-up and fade after escape.
       }
       if(this.game.level.id==="3"&&e.squadId&&(visible||heard)){
         const sharedPosition=(visible?e.lastSeen:e.lastHeard)?.clone();
@@ -5707,7 +5727,8 @@ export class BackroomsGame{
     if(this.dead||this.deathSequenceActive)return;
     const cameramanDeath=cause==="cameraman";
     this.deathSequenceType=cameramanDeath?"cameraman":"normal";
-    if(this.vhsPass)this.vhsPass.uniforms.deathStatic.value=cameramanDeath?0:.025;
+    if(this.vhsPass){this.vhsPass.uniforms.deathStatic.value=cameramanDeath?0:.025;this.vhsPass.uniforms.cameramanExposure.value=0;}
+    if(this.player)this.player.cameramanExposure=0;
     this.deathCameraStartY=this.camera.position.y;
     this.deathSequenceActive=true;
     this.deathSequenceTime=0;

@@ -393,14 +393,16 @@ async function checkLevelEnvironment(){
   if(!game.includes("e.trackingActive&&e.lastSeen")||!game.includes("e.alertTargetUntil=this.game.gameTime+28"))fail("Cameraman must continue tracking the last visible player position after its screech");
   if(!audio.includes("onsetFrame*windowSize/buffer.sampleRate")||!audio.includes("source.start(0,offset)"))fail("Cameraman recordings must skip detected leading silence when playback starts");
   if(!game.includes("new THREE.SphereGeometry(1,28,20)")||!game.includes("cameramanAuraRadius(e)"))fail("Cameraman must render its green spherical aura with location-dependent radius");
-  if(!game.includes("Math.hypot(dx,dy,dz)<=e.auraRadius"))fail("Cameraman's spherical kill aura must check range without wall line-of-sight");
+  if(game.includes('if(Math.hypot(dx,dy,dz)<=e.auraRadius){this.game.die'))fail("Cameraman's spherical aura must not instantly kill players inside the field");
+  if(!game.includes("for(const entity of this.game.entityManager?.entities||[])")||!game.includes("cameramanAuraPressure=Math.max(cameramanAuraPressure,.55+depth*.45)")||!game.includes("this.cameramanExposure=Math.min(.56")||!game.includes("this.cameramanExposure-dt*.26"))fail("Cameraman aura exposure must read active entities, build gradually, cap below full death, and fade after escape");
+  if(!game.includes("uniform float cameramanExposure")||!game.includes("cameramanPartialRadius=cameramanPartial*.72")||!game.includes("cameramanExposure.value=this.cameramanExposure")||!game.includes("this.cameramanExposure*.72"))fail("Cameraman partial-death shader and camera effects must follow recoverable aura exposure");
   if(!game.includes('e.state="alert"')||!game.includes("e.trackingActive&&e.lastSeen"))fail("Cameraman must remain stationary while screeching, then track the last seen player");
   if(!game.includes("proximityBlur=Math.max"))fail("Cameraman screech blur must depend on player proximity");
   if(!game.includes('cause==="cameraman"')||!game.includes("deathEclipse.value=.78*(1-u)")||!audio.includes("cameramanDeath(entity=null)"))fail("Cameraman deaths must use the no-jumpscare eclipse sequence and low-pitched audio");
-  if(!html.includes("src/main.js?v=20261203-cameraman-green-slow-blue-fast1")||!sw.includes("src/main.js?v=20261203-cameraman-green-slow-blue-fast1"))fail("HTML and service worker must load the cache-busted entry module for the death effect update");
+  if(!html.includes("src/main.js?v=20261203-cameraman-partial-exposure1")||!sw.includes("src/main.js?v=20261203-cameraman-partial-exposure1"))fail("HTML and service worker must load the cache-busted entry module for the death effect update");
   if(!game.includes("deathStatic:{value:0}")||!game.includes("deathStatic.value=this.deathSequenceType===\"cameraman\"?0:.025+")||!game.includes("staticFine=hash")||!game.includes("deathStatic.value=0"))fail("Non-Cameraman deaths must ramp procedural analog static from transparent to near-full screen");
   if(!game.includes("aura.greenWire.rotation.y+=dt*.14")||!game.includes("aura.greenWire.rotation.x+=dt*.075")||!game.includes("pulse.rotation.y+=dt*(3.1+i*.35)")||!game.includes("pulse.rotation.x+=dt*(2.25+i*.25)"))fail("Cameraman green aura must rotate slowly while blue forcefield pulses spin faster");
-  if(!html.includes("src/main.js?v=20261203-cameraman-green-slow-blue-fast1")||!sw.includes("src/main.js?v=20261203-cameraman-green-slow-blue-fast1"))fail("HTML and service worker must use the cache-busted Cameraman rotation entry module");
+  if(!html.includes("src/main.js?v=20261203-cameraman-partial-exposure1")||!sw.includes("src/main.js?v=20261203-cameraman-partial-exposure1"))fail("HTML and service worker must use the cache-busted Cameraman rotation entry module");
   if(!game.includes('entity.type!=="bacteria"')||!game.includes('nearestBacteria.cameramanTargetUntil=this.game.gameTime+24')||!game.includes('"0":["bacteria"'))fail("Cameraman alert must lure the nearest spawned Bacteria");
   if(!game.includes("spawnDistance>=.75")||game.includes('if(this.game.level.id==="0"&&!c.level0Blackout)continue'))fail("Level 0 ambient entity spawns must include safe non-blackout chunks");
   if(!game.includes("for(const radius of [9,11,13,15])")||!game.includes("this.game.world.collision(candidate,.55)"))fail("Admin entity summons must use a clear spawn point at a safe distance around the player");
@@ -489,7 +491,7 @@ async function checkStartupAndLevelPresentation(){
   if(!game.includes("ensureAroundBudgeted(p.x,p.z,2)")||!game.includes("ensureAroundBudgeted(x,z,budget=2)")||!game.includes("const maxBuilds=Math.max(1,Math.floor(budget)||1)")||!game.includes("if(!options.deferChunkStreaming)this.world.ensureAround(this.player.position.x,this.player.position.z)")||!game.includes('this.setLevel(id,{deferChunkStreaming:true})'))fail("Runtime chunk streaming must build a bounded number of chunks per frame and prioritize the destination chunk");
   if(!admin.includes("const targetWorldSize=level.cellSize*(level.gridSize||16)")||!admin.includes("deferChunkStreaming:true"))fail("Admin teleports must compute Manila coordinates in the destination level and defer full-radius generation");
   if(!admin.includes("await this.game.world.ensureAroundAsync(x,z)")||!admin.includes("this.game.world.ensureAroundBudgeted(x,z,2)")||!admin.includes("const worldLoad=this.game.setLevel(String(id),{manilaRoom:roomSpec,deferChunkStreaming:true})"))fail("Admin teleports must use target-first, budgeted/async destination streaming");
-  if(!sw.includes("backrooms-assets-v88"))fail("Service-worker cache version must change when startup and scene bundles change");
+  if(!sw.includes("backrooms-assets-v89"))fail("Service-worker cache version must change when startup and scene bundles change");
   for(const token of ["this.totalBlackoutActive=false","this.beginTotalBlackout()","this.endTotalBlackout()","this.ambient.intensity=0","this.daylight.intensity=0","this.scene.background?.setHex?.(0x000000","(this.totalBlackoutActive&&this.totalBlackoutPhase===\"blackout\")||insideBlackout"]){
     if(!game.includes(token))fail("Backrooms-wide total blackout is missing a required environmental light shutdown: "+token);
   }
@@ -757,7 +759,15 @@ async function checkWorkflow() {
       "github_token: \${{ secrets.GITHUB_TOKEN }}",
       "github.ref == 'refs/heads/main'",
       "github.ref == 'refs/heads/dev'",
-      "destination_dir: dev"
+      "destination_dir: dev",
+      "runs-on: ubuntu-26.04",
+      "id: ffmpeg-needed",
+      "steps.ffmpeg-needed.outputs.required == 'true'",
+      "actions/cache@v4",
+      "path: \${{ runner.tool_cache }}/ffmpeg",
+      "FedericoCarboni/setup-ffmpeg@36c6454b5a2348e7794ba2d82a21506605921e3d",
+      "Use runner-provided Chrome",
+      "command -v google-chrome"
     ];
     for (const rule of required) {
       if (!workflow.includes(rule)) fail("workflow missing required QA/deployment rule: " + rule.replace(/\n/g, " / "));

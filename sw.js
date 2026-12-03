@@ -1,9 +1,9 @@
-const CACHE_NAME="backrooms-assets-v88";
+const CACHE_NAME="backrooms-assets-v89";
 const CORE=[
   "index.html",
   "styles.css",
-  "src/main.js?v=20261203-cameraman-green-slow-blue-fast1",
-  "src/game.js?v=20261203-cameraman-green-slow-blue-fast1",
+  "src/main.js?v=20261203-cameraman-partial-exposure1",
+  "src/game.js?v=20261203-cameraman-partial-exposure1",
   "src/entity-models.js",
   "src/assets.js?v=20261130-level9-suburbs2",
   "src/level1-wet.js?v=20261120-l2-pipe-uv-junctions2",
