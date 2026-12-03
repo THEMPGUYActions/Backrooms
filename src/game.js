@@ -6,7 +6,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { InputManager } from "./input.js?v=20261120-level7-ocean-sky-swim1";
 import { Level1Reflection } from "./level1-wet.js?v=20261120-level7-ocean-sky-swim1";
-import { AudioDirector } from "./audio.js?v=20261203-cameraman-audio1";
+import { AudioDirector } from "./audio.js?v=20261203-cameraman-audio2";
 import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs2";
 import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs2";
 import { EntityModelLibrary } from "./entity-models.js?v=20261024-bacteria-roof3";
@@ -4857,10 +4857,7 @@ class EntityManager{
       stalkSeed:Math.random()*1000,waypoint:null,path:null,pathIndex:0,pathTimer:0,pathKey:"",model:null,soundTimer:1+Math.random()*3,squadId:null
     };
     if(type==="cameraman"){
-      const green=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),new THREE.MeshBasicMaterial({color:0x39ff9b,transparent:true,opacity:0,wireframe:true,depthWrite:false,side:THREE.DoubleSide}));
-      const blue=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),new THREE.MeshBasicMaterial({color:0x35bfff,transparent:true,opacity:0,wireframe:true,depthWrite:false,side:THREE.DoubleSide}));
-      green.position.y=1.45;blue.position.y=1.45;blue.scale.setScalar(.88);green.visible=false;blue.visible=false;group.add(green,blue);
-      e.alertPulse=[green,blue];e.alertPulseTime=0;e.alerted=false;e.alertLostTime=0;e.alertTargetUntil=0;
+      e.alerted=false;e.alertLostTime=0;e.alertTargetUntil=0;
     }
     this.entities.push(e);
     this.modelLibrary.attach(e).catch(()=>{});
@@ -4924,7 +4921,7 @@ class EntityManager{
     return p.position.clone().addScaledVector(forward,-r).addScaledVector(side,Math.sin(a)*3);
   }
   alertCameraman(e,p,d){
-    e.alerted=true;e.alertLostTime=0;e.alertPulseTime=1.7;e.alertTargetUntil=this.game.gameTime+16;
+    e.alerted=true;e.alertLostTime=0;e.alertTargetUntil=this.game.gameTime+28;
     const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=true;
     const pan=Math.sin(Math.atan2(p.position.x-e.group.position.x,p.position.z-e.group.position.z)-p.viewYaw);
     if(!this.game.audio.playCameramanAlert?.(pan))this.game.audio.entityCue?.("cameraman","alert",d,pan);
@@ -4950,18 +4947,20 @@ class EntityManager{
       if(e.type==="cameraman"){
         if(visible&&d<e.def.range){
           e.alertLostTime=0;
+          e.alertTargetUntil=this.game.gameTime+28;
           if(!e.alerted)this.alertCameraman(e,p,d);
         }else if(e.alerted){
           e.alertLostTime+=dt;
-          if(e.alertLostTime>16){e.alerted=false;const screen=e.group.userData.parts?.recordingScreen;if(screen)screen.visible=false;}
+          if(e.alertLostTime>16)e.alerted=false;
         }
-        if(e.alertPulseTime>0){
-          e.alertPulseTime=Math.max(0,e.alertPulseTime-dt);
-          const progress=1-e.alertPulseTime/1.7,radius=.28+progress*14,opacity=Math.sin(progress*Math.PI)*.24;
-          for(const [i,pulse] of e.alertPulse.entries()){
-            pulse.visible=true;pulse.scale.setScalar(radius*(i===0?1:.88));pulse.material.opacity=opacity*(i===0?1:.72);
+        if(!e.alerted&&this.game.gameTime>=e.alertTargetUntil){
+          const screen=e.group.userData.parts?.recordingScreen;
+          if(screen)screen.visible=false;
+          if(!visible&&e.lastSeen){
+            e.lastSeen=null;
+            if(!heard)e.lastHeard=null;
           }
-        }else if(e.alertPulse){for(const pulse of e.alertPulse){pulse.visible=false;pulse.material.opacity=0;}}
+        }
       }
       if(this.game.level.id==="3"&&e.squadId&&(visible||heard)){
         const sharedPosition=(visible?e.lastSeen:e.lastHeard)?.clone();
@@ -4997,9 +4996,9 @@ class EntityManager{
         else e.state="idle";
       }else if(def.behavior==="cameraman"){
         if(visible&&d<def.range)e.state="observe";
-        else if(e.alerted&&e.lastSeen&&this.game.gameTime<e.alertTargetUntil)e.state="investigate";
+        else if(e.lastSeen&&this.game.gameTime<e.alertTargetUntil)e.state="investigate";
         else if(heard&&d<def.range+8)e.state="investigate";
-        else e.state=d<def.range?"stalk":"idle";
+        else e.state="idle";
       }else if(def.behavior==="light"){
         // Smilers are drawn toward light. Eye contact/slow movement keeps the
         // encounter from instantly becoming a straight-line attack.
@@ -5051,7 +5050,12 @@ class EntityManager{
         }else{
           const desired=target.clone().sub(e.group.position);
           if(desired.length()>1.5)steerAroundWalls(this.game,e,desired,dt);
-          else e.state="stalk";
+          else if(e.type==="cameraman"){
+            e.alertTargetUntil=this.game.gameTime;
+            e.lastSeen=null;
+            if(!heard)e.lastHeard=null;
+            e.state="idle";
+          }else e.state="stalk";
         }
       }else if(e.state==="stalk"){
         const point=this.chooseStalkPoint(e,p),desired=point.sub(e.group.position);
