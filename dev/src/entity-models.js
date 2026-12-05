@@ -47,7 +47,7 @@ export const ENTITY_MODEL_SOURCES = Object.freeze({
   deathmoth: { files:["deathmoth.fbx","deathmoth.glb","deathmoth.gltf","deathmoth.obj","deathmoth.usdz"], creator:"Bittergiggle Playz [OFFICIAL]", license:"CC BY 4.0", source:"https://sketchfab.com/3d-models/deathmoth-backrooms-6101e3e3991545d6a8cce026fb2a51b2" },
   faceling: { files:["faceling.fbx","faceling.glb","faceling.gltf","faceling.obj","faceling.usdz"], creator:"TacoModels / original model by AlanH1213", license:"CC BY 4.0", source:"https://sketchfab.com/3d-models/backrooms-faceling-ps1psx-style-76ff872b6d12402ba6d363c6d16f64c7" },
   partygoer: { files:["partygoer.fbx","partygoer.glb","partygoer.gltf","partygoer.obj","partygoer.usdz"], creator:"bigdowsey", license:"CC BY 4.0", source:"https://sketchfab.com/3d-models/the-partygoer-backrooms-entity-0593ef4788b146e4b2f820b10245a948" },
-  bacteria: { files:["bacteria.fbx","bacteria-roof-v2.glb","bacteria.gltf","bacteria.obj","bacteria.usdz"], creator:"Unschooling with Fin", license:"CC BY 4.0", source:"https://sketchfab.com/3d-models/accurate-backrooms-bacteria-v2-with-animations-c067bae794c14fc1969fe22605cdd837" }
+  bacteria: { files:["bacteria-animation-pack.glb","bacteria-roof-v2.glb","bacteria.fbx","bacteria.gltf","bacteria.obj","bacteria.usdz"], creator:"User-provided KinemIQ Bacteria model; legacy fallback by Unschooling with Fin", license:"Primary model license not supplied; legacy fallback CC BY 4.0", source:"" }
 });
 
 function normalizeClipName(name){ return String(name||"").toLowerCase().replace(/[^a-z0-9]/g,""); }
@@ -319,20 +319,28 @@ export class EntityModelLibrary{
         return safeClip;
       }).filter(clip=>clip.tracks.length>0&&Number.isFinite(clip.duration)&&clip.duration>.001);
       if(ignoredRootScaleTracks)console.info("[Backrooms] Ignored model scale animation tracks:",entity.type,ignoredRootScaleTracks);
+      const usesKinemIQBacteria=entity.type==="bacteria"&&clips.some(clip=>normalizeClipName(clip.name)==="bacteriaidle");
       const mixer=clips.length?new THREE.AnimationMixer(root):null;
-      model={root,container,mixer,clips,format:asset.format,file:asset.file,targetHeight,targetWidth,scale:targetHeight,horizontalScale:displayScaleXZ,sourceCenter:sourceCenter.clone(),sourceHeight:size.y,sourceHorizontalSize,actions:new Map(),current:null,ready:true,pendingClip:null,pendingTime:0,stableMode:"stalk",pendingMode:"stalk",completedClips:new Set()};
+      model={root,container,mixer,clips,format:asset.format,file:asset.file,targetHeight,targetWidth,scale:targetHeight,horizontalScale:displayScaleXZ,sourceCenter:sourceCenter.clone(),sourceHeight:size.y,sourceHorizontalSize,actions:new Map(),current:null,ready:true,pendingClip:null,pendingTime:0,animationSet:usesKinemIQBacteria?"kinemiq":"legacy",stableMode:usesKinemIQBacteria?"idle":"stalk",pendingMode:usesKinemIQBacteria?"idle":"stalk",transition:null,completedClips:new Set()};
       model.rig=collectEntityRig(root,entity.type);
       if(mixer)mixer.addEventListener("finished",event=>{
         const finishedName=normalizeClipName(event.action?.getClip?.().name);
         for(const clipName of ["jumpscare","bendingoverscene","chasesceneend"]){
           if(finishedName.includes(clipName))model.completedClips.add(clipName);
         }
+        if(model.animationSet==="kinemiq"&&finishedName.startsWith("bacteria"))model.completedClips.add(finishedName);
       });
       if(mixer)for(const clip of clips){
         const action=mixer.clipAction(clip);
         if(entity.type==="bacteria"){
           const clipName=normalizeClipName(clip.name);
-          if(clipName.includes("bendingoverscene")){
+          if(model.animationSet==="kinemiq"){
+            const loopingClips=new Set(["bacteriaidle","bacteriastalking","bacteriasearching","bacteriarunloop","bacteriacrawlloop","bacteriachaseidle","bacteriafallbackwardloop","bacteriafallbackwardloopalternate"]);
+            const shouldLoop=loopingClips.has(clipName);
+            action.timeScale=1;
+            action.setLoop(shouldLoop?THREE.LoopRepeat:THREE.LoopOnce,shouldLoop?Infinity:1);
+            action.clampWhenFinished=!shouldLoop;
+          }else if(clipName.includes("bendingoverscene")){
             action.timeScale=.24;
             action.setLoop(THREE.LoopRepeat,Infinity);
           }else{
@@ -358,7 +366,7 @@ export class EntityModelLibrary{
     // bounds. The source stalkingpose clip is a zero-duration static pose and
     // was filtered above, so bendingOverScene is the usable looping idle.
     if(entity.type==="bacteria"&&model.mixer){
-      const initialClip=pickClip(model.clips,["bendingOverScene"]);
+      const initialClip=pickClip(model.clips,model.animationSet==="kinemiq"?["Bacteria_Idle"]:["bendingOverScene"]);
       if(initialClip){const action=model.actions.get(initialClip.name);if(action){action.play();model.current=action}}
       model.mixer.update(0);
       entity.group.updateMatrixWorld(true);
@@ -382,7 +390,7 @@ export class EntityModelLibrary{
     entity.model=model;
     entity.group.userData.height=model.targetHeight;
     entity.group.userData.modelWidth=model.targetWidth??null;
-    if(model.mixer)this.play(entity,entity.type==="bacteria"?["bendingOverScene"]:["idle","stand","breath"]);
+    if(model.mixer)this.play(entity,entity.type==="bacteria"?(model.animationSet==="kinemiq"?["Bacteria_Idle"]:["bendingOverScene"]):["idle","stand","breath"]);
     entity.group.userData.realModel=true;
     entity.group.userData.modelFormat=asset.format;
     console.info("[Backrooms] Attached entity model:",entity.type,asset.file,"height",model.targetHeight,"width",model.targetWidth??"auto","units","scaleY",Number(model.container.scale.y.toFixed(3)),"scaleXZ",Number(model.container.scale.x.toFixed(3)),"sourcePivot",model.sourceCenter.toArray().map(v=>Number(v.toFixed(2))));
@@ -404,12 +412,68 @@ export class EntityModelLibrary{
     model.current=next;
   }
 
+  updateKinemIQBacteria(entity,dt){
+    const model=entity.model;
+    const state=entity.state;
+    if(state==="attack"||state==="frenzy"){
+      const name=state==="frenzy"?"Bacteria_Jumpscare":"Bacteria_Attack_Lunge";
+      const clip=pickClip(model.clips,[name]);
+      if(clip&&!model.completedClips.has(normalizeClipName(clip.name)))this.play(entity,[clip.name]);
+      else this.play(entity,["Bacteria_Stalking","Bacteria_Run_Loop"]);
+      model.container.position.y=0;
+      model.container.rotation.set(0,0,0);
+      return;
+    }
+
+    const observedMode=state==="crawl"?"crawl":state==="chase"?"chase":(state==="investigate"||state==="alert")?"investigate":state==="stalk"?"stalk":"idle";
+    if(observedMode===model.stableMode){
+      model.pendingMode=observedMode;model.pendingTime=0;
+    }else if(observedMode!==model.pendingMode){
+      model.pendingMode=observedMode;model.pendingTime=0;
+    }else{
+      model.pendingTime+=dt;
+      const stableFor=(observedMode==="chase"||observedMode==="crawl")?.35:.85;
+      if(model.pendingTime>=stableFor){
+        const previousMode=model.stableMode;
+        model.stableMode=observedMode;model.pendingTime=0;model.completedClips.clear();
+        if(previousMode!=="chase"&&observedMode==="chase")model.transition="run_start";
+        else if(previousMode==="chase"&&observedMode!=="chase")model.transition="run_end";
+        else if(previousMode!=="crawl"&&observedMode==="crawl")model.transition="crawl_start";
+        else if(previousMode==="crawl"&&observedMode!=="crawl")model.transition="crawl_end";
+        else model.transition=null;
+      }
+    }
+
+    const transitionNames={run_start:"Bacteria_Run_Start",run_end:"Bacteria_Run_End",crawl_start:"Bacteria_Crawl_Start",crawl_end:"Bacteria_Crawl_End"};
+    if(model.transition){
+      const transitionClip=pickClip(model.clips,[transitionNames[model.transition]]);
+      if(!transitionClip)model.transition=null;
+      else if(model.completedClips.has(normalizeClipName(transitionClip.name)))model.transition=null;
+      else this.play(entity,[transitionClip.name]);
+    }
+
+    if(!model.transition){
+      let desired=["Bacteria_Idle"];
+      if(model.stableMode==="chase")desired=entity.motion>.16?["Bacteria_Run_Loop"]:["Bacteria_Stalking"];
+      else if(model.stableMode==="investigate")desired=["Bacteria_Searching"];
+      else if(model.stableMode==="stalk")desired=["Bacteria_Stalking"];
+      else if(model.stableMode==="crawl")desired=["Bacteria_Crawl_Loop"];
+      this.play(entity,desired);
+    }
+
+    // The exported clips contain their own body motion; do not layer the old procedural bob over them.
+    model.container.position.y=0;
+    model.container.rotation.set(0,0,0);
+  }
+
   update(entity,dt){
     const model=entity.model;
     if(!model)return;
     if(model.mixer){
       const state=entity.state;
-      if(entity.type==="bacteria"){
+      if(entity.type==="bacteria"&&model.animationSet==="kinemiq"){
+        this.updateKinemIQBacteria(entity,dt);
+      }else if(entity.type==="bacteria"){
         // Line of sight/noise can flicker each frame. Require a stable AI mode before switching clips.
         const observedMode=state==="frenzy"?"frenzy":state==="chase"?"chase":(state==="investigate"||state==="alert")?"investigate":"stalk";
         if(observedMode===model.stableMode){
@@ -451,6 +515,9 @@ export class EntityModelLibrary{
       }
       model.mixer.update(dt);
     }
+    // KinemIQ Bacteria clips animate the full rig. Do not layer the old procedural gait
+    // over those tracks; other entities and the legacy Bacteria fallback keep this behavior.
+    if(!(entity.type==="bacteria"&&model.animationSet==="kinemiq")){
     // Procedural locomotion for every entity (especially static GLBs with no usable clips).
     // Gives weight and life even when the source model is a single T-pose or idle pose.
     const state = entity.state || "idle";
@@ -488,6 +555,7 @@ export class EntityModelLibrary{
       pose("spine",0,0,Math.sin(model.phase*.5)*(chaseLike?.055:.018));
       pose("neck",Math.sin(model.phase*.5)*(chaseLike?.045:.012));
       pose("head",-Math.sin(model.phase*.5)*(chaseLike?.065:.018));
+    }
     }
   }
 }

@@ -111,7 +111,16 @@
         "bacteria.gltf",
         "bacteria.obj",
         "bacteria.usdz"
-      ]
+      ],
+      "runtimePrimary": "bacteria-animation-pack.glb",
+      "runtimePrimaryProvenance": "User-provided Bacteria model exported through KinemIQ; original source and license details were not included with the export.",
+      "legacyFallbackFile": "bacteria-roof-v2.glb",
+      "legacyFallbackSource": {
+        "uid": "c067bae794c14fc1969fe22605cdd837",
+        "creator": "Unschooling with Fin",
+        "license": "CC BY 4.0",
+        "source": "https://sketchfab.com/3d-models/accurate-backrooms-bacteria-v2-with-animations-c067bae794c14fc1969fe22605cdd837"
+      }
     }
   }
 }
