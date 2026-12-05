@@ -40,7 +40,7 @@ async function walk(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   const out = [];
   for (const entry of entries) {
-    if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "dist") continue;
+    if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "dist" || entry.name === ".sentinelx-upload") continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...await walk(path));
     else out.push(path);
@@ -708,22 +708,103 @@ async function checkData() {
 
 async function checkBacteriaModel(){
   const modelPath=join(root,"assets/entities/bacteria-roof-v2.glb");
-  const bytes=await readFile(modelPath);
-  if(bytes.toString("ascii",0,4)!=="glTF"||bytes.readUInt32LE(4)!==2)fail("Bacteria GLB is missing or invalid");
-  const jsonLength=bytes.readUInt32LE(12);
-  const gltf=JSON.parse(bytes.toString("utf8",20,20+jsonLength).trim());
-  const artifact=gltf.nodes?.find(node=>node.name==="Object_166");
-  if(!artifact||!Number.isInteger(artifact.mesh))fail("Bacteria export-artifact node Object_166 is missing; re-audit model bounds before changing its scale");
-  const clips=gltf.animations||[];
+  const legacyBytes=await readFile(modelPath);
+  if(legacyBytes.toString("ascii",0,4)!=="glTF"||legacyBytes.readUInt32LE(4)!==2)fail("Legacy Bacteria fallback GLB is missing or invalid");
+  const legacyLength=legacyBytes.readUInt32LE(12);
+  const legacy=JSON.parse(legacyBytes.toString("utf8",20,20+legacyLength).trim());
+  const artifact=legacy.nodes?.find(node=>node.name==="Object_166");
+  if(!artifact||!Number.isInteger(artifact.mesh))fail("Legacy Bacteria export-artifact node Object_166 is missing; re-audit model bounds before changing its scale");
   for(const name of ["bendingOverScene","chaseSceneEnd","JUMPSCARE"]){
-    const clip=clips.find(animation=>animation.name.toLowerCase().endsWith(name.toLowerCase()));
-    if(!clip||!clip.samplers?.length||!clip.channels?.length)fail("Bacteria animation is missing or has no tracks: "+name);
+    const clip=(legacy.animations||[]).find(animation=>animation.name.toLowerCase().endsWith(name.toLowerCase()));
+    if(!clip||!clip.samplers?.length||!clip.channels?.length)fail("Legacy Bacteria fallback animation is missing: "+name);
   }
+
+  const packPath=join(root,"assets/entities/bacteria-animation-pack.glb");
+  const packBytes=await readFile(packPath);
+  if(packBytes.toString("ascii",0,4)!=="glTF"||packBytes.readUInt32LE(4)!==2||packBytes.readUInt32LE(8)!==packBytes.length)fail("KinemIQ Bacteria animation pack is not a valid GLB 2.0 file");
+  const packLength=packBytes.readUInt32LE(12);
+  const pack=JSON.parse(packBytes.toString("utf8",20,20+packLength).trim());
+  const expected=["Bacteria_Idle","Bacteria_Stalking","Bacteria_Searching","Bacteria_Run_Start","Bacteria_Run_Loop","Bacteria_Run_End","Bacteria_Crouch_Start","Bacteria_Crouch_End","Bacteria_Crawl_Start","Bacteria_Crawl_Loop","Bacteria_Crawl_End","Bacteria_Attack_Lunge","Bacteria_Jumpscare","Bacteria_Fall_Backward_Loop","Bacteria_Chase_Idle","Bacteria_Fall_Backward_Loop_Alternate"];
+  const actual=(pack.animations||[]).map(animation=>animation.name);
+  if(pack.nodes?.length!==55||pack.meshes?.length!==20||pack.skins?.length!==20)fail("KinemIQ Bacteria model rig structure changed unexpectedly");
+  for(const name of expected){
+    const clip=(pack.animations||[]).find(animation=>animation.name===name);
+    if(!clip||!clip.samplers?.length||!clip.channels?.length)fail("KinemIQ Bacteria animation is missing or untracked: "+name);
+  }
+  if(actual.length!==expected.length||new Set(actual).size!==expected.length)fail("KinemIQ Bacteria animation pack must contain exactly 16 uniquely named clips");
+  const packManifest=JSON.parse(await readFile(join(root,"assets/entities/bacteria-animation-pack.json"),"utf8"));
+  if(packManifest.animation_count!==expected.length||packManifest.asset!=="bacteria-animation-pack.glb")fail("KinemIQ Bacteria animation manifest does not match the runtime pack");
+  const rootMotion=packManifest.root_motion_policy;
+  const rootAdjustments=packManifest.runtime_root_motion_adjustments||[];
+  if(rootMotion?.anchor_bone!=="mixamorig:Hips"||rootAdjustments.length!==expected.length)fail("KinemIQ Bacteria root-motion policy or clip adjustment manifest is incomplete");
+  const adjustedNames=new Set(rootAdjustments.map(item=>item.name));
+  if(expected.some(name=>!adjustedNames.has(name)))fail("KinemIQ Bacteria root-motion manifest omits one or more clips");
+  const inPlace=["Bacteria_Run_Start","Bacteria_Run_Loop","Bacteria_Run_End","Bacteria_Crouch_Start","Bacteria_Crouch_End","Bacteria_Crawl_Start","Bacteria_Crawl_Loop","Bacteria_Crawl_End"];
+  for(const name of inPlace){
+    const adjustment=rootAdjustments.find(item=>item.name===name);
+    if(adjustment?.mode!=="in_place_xz")fail("KinemIQ locomotion clip is not configured in-place: "+name);
+  }
+  if(rootAdjustments.find(item=>item.name==="Bacteria_Jumpscare")?.mode!=="rebase_scale_lunge_0.26")fail("KinemIQ Jumpscare root lunge is not bounded");
+
+  // Exit transitions must actually finish upright; compare final animated tracks with Idle.
+  let binHeader=20+packLength;
+  while(binHeader%4)binHeader++;
+  if(packBytes.toString("ascii",binHeader+4,binHeader+8)!=="BIN\0")fail("KinemIQ Bacteria pack is missing its binary chunk");
+  const binStart=binHeader+8;
+  const readFloatAccessor=index=>{
+    const accessor=pack.accessors?.[index],view=pack.bufferViews?.[accessor?.bufferView];
+    const width=({SCALAR:1,VEC3:3,VEC4:4})[accessor?.type];
+    if(!accessor||accessor.componentType!==5126||!view||!width)fail("KinemIQ Bacteria animation accessor is invalid: "+index);
+    const stride=view.byteStride||width*4;
+    const offset=binStart+(view.byteOffset||0)+(accessor.byteOffset||0);
+    return Array.from({length:accessor.count},(_,i)=>Array.from({length:width},(_,j)=>packBytes.readFloatLE(offset+i*stride+j*4)));
+  };
+  const idleClip=pack.animations.find(animation=>animation.name==="Bacteria_Idle");
+  const idlePose=new Map();
+  for(const channel of idleClip.channels){
+    const target=channel.target;
+    idlePose.set(target.node+":"+target.path,readFloatAccessor(idleClip.samplers[channel.sampler].output).at(-1));
+  }
+  for(const name of ["Bacteria_Crouch_End","Bacteria_Crawl_End"]){
+    const clip=pack.animations.find(animation=>animation.name===name);
+    for(const channel of clip.channels){
+      const target=channel.target,key=target.node+":"+target.path;
+      const expectedPose=idlePose.get(key),finalPose=readFloatAccessor(clip.samplers[channel.sampler].output).at(-1);
+      if(!expectedPose||!finalPose)fail(name+" is missing a final Idle-pose track: "+key);
+      const direct=Math.max(...finalPose.map((value,index)=>Math.abs(value-expectedPose[index])));
+      const inverse=target.path==="rotation"?Math.max(...finalPose.map((value,index)=>Math.abs(value+expectedPose[index]))):Infinity;
+      if(Math.min(direct,inverse)>1e-4)fail(name+" does not finish in the standing Idle pose: "+key);
+    }
+  }
+
+  const runLoopClip=pack.animations.find(animation=>animation.name==="Bacteria_Run_Loop");
+  const runEndClip=pack.animations.find(animation=>animation.name==="Bacteria_Run_End");
+  const runLoopExit=new Map();
+  for(const channel of runLoopClip.channels){
+    const target=channel.target;
+    runLoopExit.set(target.node+":"+target.path,readFloatAccessor(runLoopClip.samplers[channel.sampler].output).at(-1));
+  }
+  for(const channel of runEndClip.channels){
+    const target=channel.target,key=target.node+":"+target.path;
+    const expectedStart=runLoopExit.get(key),actualStart=readFloatAccessor(runEndClip.samplers[channel.sampler].output)[0];
+    const expectedEnd=idlePose.get(key),actualEnd=readFloatAccessor(runEndClip.samplers[channel.sampler].output).at(-1);
+    if(!expectedStart||!expectedEnd)fail("Run End is missing a Run Loop/Idle transition track: "+key);
+    const seamDirect=Math.max(...actualStart.map((value,index)=>Math.abs(value-expectedStart[index])));
+    const seamInverse=target.path==="rotation"?Math.max(...actualStart.map((value,index)=>Math.abs(value+expectedStart[index]))):Infinity;
+    if(Math.min(seamDirect,seamInverse)>1e-4)fail("Run End does not enter from the final Run Loop pose: "+key);
+    const endDirect=Math.max(...actualEnd.map((value,index)=>Math.abs(value-expectedEnd[index])));
+    const endInverse=target.path==="rotation"?Math.max(...actualEnd.map((value,index)=>Math.abs(value+expectedEnd[index]))):Infinity;
+    if(Math.min(endDirect,endInverse)>1e-4)fail("Run End does not finish in the standing Idle pose: "+key);
+  }
+
+  const entityManifest=JSON.parse(await readFile(join(root,"data/entity-assets.json"),"utf8"));
+  if(entityManifest.assets?.bacteria?.runtimePrimary!=="bacteria-animation-pack.glb")fail("KinemIQ Bacteria pack is not declared as the primary entity model");
+
   const source=await readFile(join(root,"src/entity-models.js"),"utf8");
-  for(const token of ["Object_166","worldBounds","bendingOverScene","clip.duration>.001","skeleton.update()"]){
-    if(!source.includes(token))fail("Bacteria model audit regression: missing "+token);
+  for(const token of ["Object_166","worldBounds","bendingOverScene","clip.duration>.001","skeleton.update()","bacteria-animation-pack.glb","Bacteria_Run_Start","Bacteria_Run_End","updateKinemIQBacteria",'if(!(entity.type==="bacteria"&&model.animationSet==="kinemiq"))']){
+    if(!source.includes(token))fail("Bacteria model/animation audit regression: missing "+token);
   }
-  console.log("Bacteria model audit: detached export artifact and three animated clips verified.");
+  console.log("Bacteria model audit: legacy fallback, 16-clip KinemIQ model and animation metadata verified.");
 }
 
 async function checkBuildIfPresent() {

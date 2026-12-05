@@ -142,6 +142,8 @@ try{
     // Keep every entity format plus companion files such as OBJ/MTL/textures.
     // This intentionally supports FBX, GLB, GLTF, OBJ, and USDZ packages.
     await cp(entitySource,entityDir,{recursive:true});
+    // Keep the original KinemIQ ZIP in git for maintenance, but do not ship source exports in the game bundle.
+    await rm(join(entityDir,"bacteria-kinemiq-source-exports.zip"),{force:true});
   }
 }catch(error){
   if(error?.code!=="ENOENT")throw error;

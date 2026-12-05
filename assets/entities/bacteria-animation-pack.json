@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "asset": "bacteria-animation-pack.glb",
+  "description": "One Bacteria model rig with 16 separate KinemIQ animation clips merged into one GLB.",
+  "model": {
+    "nodes": 55,
+    "meshes": 20,
+    "skins": 20,
+    "shared_geometry_across_source_exports": true,
+    "shared_skin_bind_matrices_across_source_exports": true
+  },
+  "animation_count": 16,
+  "clips": [
+    {
+      "name": "Bacteria_Idle",
+      "source": "Bacteria_Idle.glb",
+      "duration_seconds": 2.483,
+      "channels": 34,
+      "playback": "loop"
+    },
+    {
+      "name": "Bacteria_Stalking",
+      "source": "Bacteria_Block02_Stalking.glb",
+      "duration_seconds": 2.133,
+      "channels": 34,
+      "playback": "loop"
+    },
+    {
+      "name": "Bacteria_Searching",
+      "source": "Bacteria_Block03_Searching.glb",
+      "duration_seconds": 4.2,
+      "channels": 34,
+      "playback": "loop"
+    },
+    {
+      "name": "Bacteria_Run_Start",
+      "source": "Bacteria_Block04_Run_Start.glb",
+      "duration_seconds": 4.2,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Run_Loop",
+      "source": "Bacteria_Block05_Run_Loop.glb",
+      "duration_seconds": 2.167,
+      "channels": 34,
+      "playback": "loop"
+    },
+    {
+      "name": "Bacteria_Run_End",
+      "source": "Bacteria_Run_End.glb",
+      "duration_seconds": 3.333,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Crouch_Start",
+      "source": "Bacteria_Block06_Crouch_Start.glb",
+      "duration_seconds": 1.7,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Crouch_End",
+      "source": "Bacteria_Block07_Slowly_Unfolds.glb",
+      "duration_seconds": 4.967,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Crawl_Start",
+      "source": "Bacteria_Block08_Crawl_Start.glb",
+      "duration_seconds": 5.367,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Crawl_Loop",
+      "source": "Bacteria_Block09_Crawl_Loop.glb",
+      "duration_seconds": 6.367,
+      "channels": 34,
+      "playback": "loop"
+    },
+    {
+      "name": "Bacteria_Crawl_End",
+      "source": "Bacteria_Block10_Crawl_End.glb",
+      "duration_seconds": 4.2,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Attack_Lunge",
+      "source": "Bacteria_Block11_Attack_Lunge.glb",
+      "duration_seconds": 4.717,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Jumpscare",
+      "source": "Bacteria_Block12_Jumpscare_Lunge.glb",
+      "duration_seconds": 5.15,
+      "channels": 34,
+      "playback": "once"
+    },
+    {
+      "name": "Bacteria_Fall_Backward_Loop",
+      "source": "Bacteria_Block13_Fall_Backward_Loop.glb",
+      "duration_seconds": 3.633,
+      "channels": 34,
+      "playback": "loop"
+    },
+    {
+      "name": "Bacteria_Chase_Idle",
+      "source": "Bacteria_Block14_Chase_Idle.glb",
+      "duration_seconds": 3.467,
+      "channels": 34,
+      "playback": "loop",
+      "runtime_usage": "Preserved for manual review; not selected by the AI because its exported hips start position is about 3.8 units off-origin and its initial pose is strongly tilted."
+    },
+    {
+      "name": "Bacteria_Fall_Backward_Loop_Alternate",
+      "source": "Bacteria_Extra_Block08_Fall_Backward_Loop.glb",
+      "duration_seconds": 3.867,
+      "channels": 34,
+      "playback": "loop"
+    }
+  ],
+  "source_archive": "bacteria-kinemiq-source-exports.zip",
+  "notes": [
+    "Model is taken from the KinemIQ Bacteria_Idle export. All 16 source exports share identical model geometry and skeleton structure.",
+    "Individual animation samples were merged onto one shared model; mesh, skin and rig data are retained.",
+    "Crouch Start/End and Crawl Start/Loop/End are separate clips; there is no dedicated stationary crouch loop.",
+    "Fall Backward variants are preserved but are not confirmed as a one-shot Hit Reaction.",
+    "Bacteria_Chase_Idle is retained in the pack but is not automatically played; the game reuses Bacteria_Stalking when a chase pauses so this off-origin export cannot pull the model away from its entity position.",
+    "All 20 skin inverse-bind-matrix arrays were identical across the 16 source GLBs; their joint lists also match.",
+    "Runtime pack root translations were normalized: standard locomotion, stance, crawl, and fall clips stay at the entity origin; Attack Lunge retains its relative root displacement; Jumpscare retains a bounded 26% horizontal root lunge. Original source exports remain unchanged in the source ZIP.",
+    "Crouch End and Crawl End had exported final Hips poses that remained hunched/crawling. Their original first 58% is preserved; the final 42% of every animated bone track is eased into the verified Bacteria_Idle final pose so both transitions end fully upright.",
+    "Run End was also normalized to start on the exact final Run Loop pose: its first 35% blends into the original stopping motion; the remaining 65% is preserved.",
+    "Run End now enters on the exact final Run Loop pose and eases its final 25% into Idle, so the clip ends standing still."
+  ],
+  "root_motion_policy": {
+    "anchor_bone": "mixamorig:Hips",
+    "anchor_translation": [
+      -0.04819709906628214,
+      3.1014906104767004,
+      0.2899833222135419
+    ],
+    "locomotion_and_stance": "Hips X/Z are fixed at the idle rig anchor; vertical Hips motion is preserved. The game AI moves the entity through the world.",
+    "attack_lunge": "Hips X/Z are rebased to the idle rig anchor while retaining the original relative lunge distance.",
+    "jumpscare": "Hips X/Z are rebased to the idle rig anchor and relative horizontal displacement is scaled to 0.26, about 1.1 game units at a 4.2 model scale and the 0.28955 Hips-parent scale.",
+    "source_exports": "Original unmodified exports are preserved in bacteria-kinemiq-source-exports.zip."
+  },
+  "runtime_root_motion_adjustments": [
+    {
+      "name": "Bacteria_Idle",
+      "mode": "in_place_xz",
+      "keys": 150
+    },
+    {
+      "name": "Bacteria_Stalking",
+      "mode": "in_place_xz",
+      "keys": 129
+    },
+    {
+      "name": "Bacteria_Searching",
+      "mode": "in_place_xz",
+      "keys": 253
+    },
+    {
+      "name": "Bacteria_Run_Start",
+      "mode": "in_place_xz",
+      "keys": 253
+    },
+    {
+      "name": "Bacteria_Run_Loop",
+      "mode": "in_place_xz",
+      "keys": 131
+    },
+    {
+      "name": "Bacteria_Run_End",
+      "mode": "in_place_xz",
+      "keys": 201
+    },
+    {
+      "name": "Bacteria_Crouch_Start",
+      "mode": "in_place_xz",
+      "keys": 103
+    },
+    {
+      "name": "Bacteria_Crouch_End",
+      "mode": "in_place_xz",
+      "keys": 299
+    },
+    {
+      "name": "Bacteria_Crawl_Start",
+      "mode": "in_place_xz",
+      "keys": 323
+    },
+    {
+      "name": "Bacteria_Crawl_Loop",
+      "mode": "in_place_xz",
+      "keys": 383
+    },
+    {
+      "name": "Bacteria_Crawl_End",
+      "mode": "in_place_xz",
+      "keys": 253
+    },
+    {
+      "name": "Bacteria_Attack_Lunge",
+      "mode": "rebase_keep_relative_lunge",
+      "keys": 284
+    },
+    {
+      "name": "Bacteria_Jumpscare",
+      "mode": "rebase_scale_lunge_0.26",
+      "keys": 310
+    },
+    {
+      "name": "Bacteria_Fall_Backward_Loop",
+      "mode": "in_place_xz",
+      "keys": 219
+    },
+    {
+      "name": "Bacteria_Chase_Idle",
+      "mode": "in_place_xz",
+      "keys": 209
+    },
+    {
+      "name": "Bacteria_Fall_Backward_Loop_Alternate",
+      "mode": "in_place_xz",
+      "keys": 233
+    }
+  ],
+  "exit_pose_repairs": [
+    {
+      "name": "Bacteria_Crouch_End",
+      "method": "Preserved original first 58%; smoothly blended the final 42% of all 34 animated bone tracks into the verified Bacteria_Idle final pose."
+    },
+    {
+      "name": "Bacteria_Crawl_End",
+      "method": "Preserved original first 58%; smoothly blended the final 42% of all 34 animated bone tracks into the verified Bacteria_Idle final pose."
+    }
+  ],
+  "run_end_transition_repair": {
+    "clip": "Bacteria_Run_End",
+    "method": "First 35% of all 34 animated bone tracks blends from the exact final Run Loop pose into the original Run End motion. The middle 40% preserves the stop motion; the final 25% eases into the verified Idle pose.",
+    "tracks_blended": 34
+  }
+}
