@@ -1,10 +1,10 @@
-const CACHE_NAME="backrooms-assets-v89";
+const CACHE_NAME="backrooms-assets-v90";
 const CORE=[
   "index.html",
   "styles.css",
   "src/main.js?v=20261203-cameraman-partial-exposure1",
   "src/game.js?v=20261203-cameraman-partial-exposure1",
-  "src/entity-models.js",
+  "src/entity-models.js?v=20261208-bacteria-animation-controller1",
   "src/assets.js?v=20261130-level9-suburbs2",
   "src/level1-wet.js?v=20261120-l2-pipe-uv-junctions2",
   "src/input.js?v=20261120-l2-pipe-uv-junctions2",

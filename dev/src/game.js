@@ -9,7 +9,7 @@ import { Level1Reflection } from "./level1-wet.js?v=20261120-level7-ocean-sky-sw
 import { AudioDirector } from "./audio.js?v=20261203-cameraman-accurate2";
 import { LEVELS, levelById, cycleHash } from "./levels.js?v=20261130-level9-suburbs2";
 import { makeLibrary, applyFoundFootageLevel0Assets, applyOpenGameArtPBR, applyIndustrialPBR, applyLevelSpecificPBR, applyLevel1Assets, disposeLibrary, tileGeometryUV, box, makePropSet } from "./assets.js?v=20261130-level9-suburbs2";
-import { EntityModelLibrary } from "./entity-models.js?v=20261024-bacteria-roof3";
+import { EntityModelLibrary } from "./entity-models.js?v=20261208-bacteria-animation-controller1";
 
 function oceanSurfaceHeight(x,z,time){
   return .02+Math.sin(x*.19+time*.72)*.13+Math.sin(z*.15-time*.61)*.08+Math.sin((x+z)*.09+time*.43)*.05;
