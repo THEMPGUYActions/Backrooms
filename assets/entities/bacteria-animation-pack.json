@@ -131,7 +131,7 @@
     "Individual animation samples were merged onto one shared model; mesh, skin and rig data are retained.",
     "Crouch Start/End and Crawl Start/Loop/End are separate clips; there is no dedicated stationary crouch loop.",
     "Fall Backward variants are preserved but are not confirmed as a one-shot Hit Reaction.",
-    "Bacteria_Chase_Idle is retained in the pack but is not automatically played; the game reuses Bacteria_Stalking when a chase pauses so this off-origin export cannot pull the model away from its entity position.",
+    "Bacteria_Chase_Idle is retained in the pack but is not automatically played because its exported hips start about 3.8 units off-origin and its initial pose is strongly tilted. A stationary chase pause uses Bacteria_Idle; Bacteria_Stalking is reserved for the actual stalk state.",
     "All 20 skin inverse-bind-matrix arrays were identical across the 16 source GLBs; their joint lists also match.",
     "Runtime pack root translations were normalized: standard locomotion, stance, crawl, and fall clips stay at the entity origin; Attack Lunge retains its relative root displacement; Jumpscare retains a bounded 26% horizontal root lunge. Original source exports remain unchanged in the source ZIP.",
     "Crouch End and Crawl End had exported final Hips poses that remained hunched/crawling. Their original first 58% is preserved; the final 42% of every animated bone track is eased into the verified Bacteria_Idle final pose so both transitions end fully upright.",

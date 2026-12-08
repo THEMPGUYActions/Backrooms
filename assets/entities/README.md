@@ -33,5 +33,5 @@ The bootstrap script accepts one-time direct `.glb` URLs through the `directUrl`
 
 The runtime remains self-contained. Missing model files fall back safely until their one-time sources are configured.
 
-- The KinemIQ Bacteria_Chase_Idle source clip is retained for review but not selected automatically: its exported hips transform starts about 3.8 units off-origin and with a strongly tilted initial pose. The runtime reuses Bacteria_Stalking for a stationary chase pause.
+- The KinemIQ Bacteria_Chase_Idle source clip is retained for review but not selected automatically: its exported hips transform starts about 3.8 units off-origin and with a strongly tilted initial pose. A stationary chase pause uses Bacteria_Idle; Bacteria_Stalking is reserved for the actual stalk state.
 - The merged runtime pack keeps locomotion/stance root motion in place because game AI moves the entity. Run Start/Loop/End share exact pose boundaries; Run End eases into Idle. Attack Lunge retains its relative lunge; Jumpscare has a bounded forward root displacement. Crouch End and Crawl End now blend their final 42% into the Idle standing pose, while the original source exports remain preserved in the ZIP.

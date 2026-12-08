@@ -416,48 +416,57 @@ export class EntityModelLibrary{
     const model=entity.model;
     const state=entity.state;
     if(state==="attack"||state==="frenzy"){
+      model.transition=null;
       const name=state==="frenzy"?"Bacteria_Jumpscare":"Bacteria_Attack_Lunge";
       const clip=pickClip(model.clips,[name]);
-      if(clip&&!model.completedClips.has(normalizeClipName(clip.name)))this.play(entity,[clip.name]);
-      else this.play(entity,["Bacteria_Stalking","Bacteria_Run_Loop"]);
+      if(clip){
+        if(!model.completedClips.has(normalizeClipName(clip.name)))this.play(entity,[clip.name]);
+      }else this.play(entity,["Bacteria_Idle"]);
       model.container.position.y=0;
       model.container.rotation.set(0,0,0);
       return;
     }
 
-    const observedMode=state==="crawl"?"crawl":state==="chase"?"chase":(state==="investigate"||state==="alert")?"investigate":state==="stalk"?"stalk":"idle";
+    const observedMode=state==="crawl"?"crawl":state==="crouch"?"crouch":state==="chase"?"chase":(state==="investigate"||state==="alert")?"investigate":state==="stalk"?"stalk":"idle";
     if(observedMode===model.stableMode){
       model.pendingMode=observedMode;model.pendingTime=0;
     }else if(observedMode!==model.pendingMode){
       model.pendingMode=observedMode;model.pendingTime=0;
-    }else{
-      model.pendingTime+=dt;
-      const stableFor=(observedMode==="chase"||observedMode==="crawl")?.35:.85;
-      if(model.pendingTime>=stableFor){
-        const previousMode=model.stableMode;
-        model.stableMode=observedMode;model.pendingTime=0;model.completedClips.clear();
-        if(previousMode!=="chase"&&observedMode==="chase")model.transition="run_start";
-        else if(previousMode==="chase"&&observedMode!=="chase")model.transition="run_end";
-        else if(previousMode!=="crawl"&&observedMode==="crawl")model.transition="crawl_start";
-        else if(previousMode==="crawl"&&observedMode!=="crawl")model.transition="crawl_end";
-        else model.transition=null;
-      }
+    }else model.pendingTime+=dt;
+
+    const transitionNames={run_start:"Bacteria_Run_Start",run_end:"Bacteria_Run_End",crawl_start:"Bacteria_Crawl_Start",crawl_end:"Bacteria_Crawl_End",crouch_start:"Bacteria_Crouch_Start",crouch_end:"Bacteria_Crouch_End"};
+    const activeTransition=transitionNames[model.transition];
+    const activeTransitionClip=activeTransition&&pickClip(model.clips,[activeTransition]);
+    const transitionPlaying=!!activeTransitionClip&&!model.completedClips.has(normalizeClipName(activeTransitionClip.name));
+    const stableFor=(observedMode==="chase"||observedMode==="crawl"||observedMode==="crouch")?.35:.85;
+
+    // Let authored one-shot transitions finish. AI visibility can flicker at
+    // thresholds; the latest stable mode is queued instead of cutting the clip.
+    if(model.pendingTime>=stableFor&&!transitionPlaying){
+      const previousMode=model.stableMode;
+      model.stableMode=model.pendingMode;model.pendingTime=0;model.completedClips.clear();
+      if(previousMode==="chase"&&model.stableMode!=="chase")model.transition="run_end";
+      else if(previousMode==="crawl"&&model.stableMode!=="crawl")model.transition="crawl_end";
+      else if(previousMode==="crouch"&&model.stableMode!=="crouch")model.transition="crouch_end";
+      else if(previousMode!=="chase"&&model.stableMode==="chase")model.transition="run_start";
+      else if(previousMode!=="crawl"&&model.stableMode==="crawl")model.transition="crawl_start";
+      else if(previousMode!=="crouch"&&model.stableMode==="crouch")model.transition="crouch_start";
+      else model.transition=null;
     }
 
-    const transitionNames={run_start:"Bacteria_Run_Start",run_end:"Bacteria_Run_End",crawl_start:"Bacteria_Crawl_Start",crawl_end:"Bacteria_Crawl_End"};
     if(model.transition){
       const transitionClip=pickClip(model.clips,[transitionNames[model.transition]]);
-      if(!transitionClip)model.transition=null;
-      else if(model.completedClips.has(normalizeClipName(transitionClip.name)))model.transition=null;
+      if(!transitionClip||model.completedClips.has(normalizeClipName(transitionClip.name)))model.transition=null;
       else this.play(entity,[transitionClip.name]);
     }
 
     if(!model.transition){
       let desired=["Bacteria_Idle"];
-      if(model.stableMode==="chase")desired=entity.motion>.16?["Bacteria_Run_Loop"]:["Bacteria_Stalking"];
+      if(model.stableMode==="chase")desired=entity.motion>.16?["Bacteria_Run_Loop"]:["Bacteria_Idle"];
       else if(model.stableMode==="investigate")desired=["Bacteria_Searching"];
       else if(model.stableMode==="stalk")desired=["Bacteria_Stalking"];
       else if(model.stableMode==="crawl")desired=["Bacteria_Crawl_Loop"];
+      else if(model.stableMode==="crouch")desired=["Bacteria_Crouch_Start"];
       this.play(entity,desired);
     }
 
